@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { FileText, LayoutTemplate, ImageUp, FileUp, Settings2, Moon, Sun, Monitor, Check } from 'lucide-react'
+import { FileText, Home, LayoutTemplate, ImageUp, FileUp, Settings2, Moon, Sun, Monitor, Check } from 'lucide-react'
 import { cn, formatRelative } from '@/lib/utils'
 import { useSaveStatus } from '@/lib/store'
 import { useAppStore } from '@/lib/app-store'
 import { Segmented } from '@/components/ui/primitives'
 
 const NAV = [
-  { to: '/', label: 'Editor', icon: FileText, end: true },
-  { to: '/templates', label: 'Templates', icon: LayoutTemplate },
-  { to: '/import', label: 'Import', icon: FileUp },
-  { to: '/design', label: 'From design', icon: ImageUp },
-  { to: '/settings', label: 'Settings', icon: Settings2 },
+  { to: '/', label: 'Home', shortLabel: 'Home', icon: Home, end: true },
+  { to: '/editor', label: 'Editor', shortLabel: 'Editor', icon: FileText },
+  { to: '/templates', label: 'Templates', shortLabel: 'Templates', icon: LayoutTemplate },
+  { to: '/import', label: 'Import', shortLabel: 'Import', icon: FileUp },
+  { to: '/design', label: 'From design', shortLabel: 'Design', icon: ImageUp },
+  { to: '/settings', label: 'Settings', shortLabel: 'Settings', icon: Settings2 },
 ]
 
 export function Logo({ compact = false }: { compact?: boolean }) {
@@ -31,8 +32,10 @@ export function Logo({ compact = false }: { compact?: boolean }) {
       </span>
       {compact ? null : (
         <span className="flex flex-col leading-none">
-          <span className="text-[15px] font-[700] tracking-tight text-ink">ResumeCraft</span>
-          <span className="mt-0.5 text-[10.5px] font-[550] uppercase tracking-[0.14em] text-muted">Personal studio</span>
+          <span className="whitespace-nowrap text-[15px] font-[700] tracking-tight text-ink">ResumeCraft</span>
+          <span className="mt-0.5 hidden whitespace-nowrap text-[10.5px] font-[550] uppercase tracking-[0.14em] text-muted sm:block">
+            Personal studio
+          </span>
         </span>
       )}
     </Link>
@@ -159,19 +162,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         <nav className="flex shrink-0 items-stretch justify-around border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
           {NAV.map((item) => {
-            const active =
-              item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
+            const active = item.end
+              ? location.pathname === item.to
+              : location.pathname.startsWith(item.to)
             return (
               <Link
                 key={item.to}
                 to={item.to}
                 className={cn(
-                  'flex flex-1 flex-col items-center gap-1 py-2.5 text-[10.5px] font-[550] transition-colors',
+                  'flex flex-1 flex-col items-center gap-1 px-0.5 py-2.5 text-[10px] font-[550] transition-colors',
                   active ? 'text-accent' : 'text-muted',
                 )}
               >
                 <item.icon className="size-[18px]" />
-                {item.label}
+                {item.shortLabel}
               </Link>
             )
           })}

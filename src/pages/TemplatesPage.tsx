@@ -103,7 +103,7 @@ export function TemplatesPage() {
   const use = (template: ResumeTemplate) => {
     update((draft) => applyTemplate(draft, template))
     toast.success(`${template.name} applied`, template.hasSidebar ? 'Pin sections to the sidebar from the editor.' : undefined)
-    navigate('/')
+    navigate('/editor')
   }
 
   const importTemplate = async (file: File) => {

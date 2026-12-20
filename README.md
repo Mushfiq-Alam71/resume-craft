@@ -46,7 +46,7 @@ Everything is designed to run on [Bun](https://bun.sh) 1.4+ and deploy to Vercel
 
 ### The 5-minute path
 
-1. **Open the [live app](https://YOUR-PROJECT.vercel.app).** A sample resume is already loaded so the preview is never empty.
+1. **Open the [live app](https://YOUR-PROJECT.vercel.app) and click Open editor** (or go straight to `/editor`). A sample resume is already loaded so the preview is never empty.
 2. **Fill in Basics.** Name, target-role headline, email, phone, city, portfolio, LinkedIn, GitHub.
 3. **Write or import your content.** Edit the sections directly, or use **Import** to turn an existing PDF/DOCX/TXT/MD file into structured fields.
 4. **Pick a template.** Open **Templates**, preview a few, and click **Use template**. Every template is live-thumbnailed with your content.
@@ -615,7 +615,7 @@ src/
   lib/          schema (zod), stores, renderer, extraction, AI client, backups
   templates/    built-in templates: html skeleton + css
   components/   UI primitives, overlays, editor sections, preview iframe
-  pages/        editor, templates, import, design, settings
+  pages/        home, editor, templates, import, design, settings
   hooks/        debounce, theme, page title
 server/         Hono app, provider adapters, prompts, PDF renderer
 scripts/        engine checks, test PDF generator

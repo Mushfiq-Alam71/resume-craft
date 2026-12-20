@@ -103,14 +103,14 @@ export function ImportPage() {
     if (!parsed) return
     useResumeStore.getState().replace(adoptContent(resume, parsed))
     toast.success('Resume replaced', 'Your template and style were kept.')
-    navigate('/')
+    navigate('/editor')
   }
 
   const applyMerge = () => {
     if (!parsed) return
     useResumeStore.getState().replace(mergeResume(resume, parsed))
     toast.success('Merged into your resume', 'Duplicates were skipped.')
-    navigate('/')
+    navigate('/editor')
   }
 
   return (
@@ -118,7 +118,7 @@ export function ImportPage() {
       <div className="mx-auto w-full max-w-3xl px-4 py-8 pb-24 sm:px-6">
         <header className="mb-6">
           <Link
-            to="/"
+            to="/editor"
             className="mb-4 inline-flex items-center gap-1.5 text-[12px] font-[550] text-muted transition hover:text-ink"
           >
             <ArrowLeft className="size-3.5" /> Back to editor

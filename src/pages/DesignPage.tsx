@@ -180,7 +180,7 @@ export function DesignPage() {
       if (!template.hasSidebar) draft.meta.sidebarSections = []
     })
     toast.success('Template saved', 'You can refine its CSS any time from Templates.')
-    navigate('/')
+    navigate('/editor')
   }
 
   const clearSource = () => {
@@ -193,7 +193,7 @@ export function DesignPage() {
       <div className="mx-auto w-full max-w-6xl px-4 py-8 pb-24 sm:px-6">
         <header className="mb-6">
           <Link
-            to="/"
+            to="/editor"
             className="mb-4 inline-flex items-center gap-1.5 text-[12px] font-[550] text-muted transition hover:text-ink"
           >
             <ArrowLeft className="size-3.5" /> Back to editor

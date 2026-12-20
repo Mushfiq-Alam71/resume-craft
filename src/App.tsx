@@ -1,9 +1,10 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Shell } from '@/components/layout/Shell'
 import { ToastViewport } from '@/components/ui/overlays'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useApplyThemeMode } from '@/hooks/use-theme'
+import { HomePage } from '@/pages/HomePage'
 import { EditorPage } from '@/pages/EditorPage'
 import { TemplatesPage } from '@/pages/TemplatesPage'
 import { ImportPage } from '@/pages/ImportPage'
@@ -16,6 +17,15 @@ const pageTransition = {
   exit: { opacity: 0, y: -6 },
 }
 
+/** The app's own chrome: sidebar on desktop, tab bar on mobile. */
+function AppLayout() {
+  return (
+    <Shell>
+      <Outlet />
+    </Shell>
+  )
+}
+
 export function App() {
   useApplyThemeMode()
   const location = useLocation()
@@ -23,7 +33,6 @@ export function App() {
   return (
     <ErrorBoundary>
       <MotionConfig reducedMotion="user">
-        <Shell>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}
@@ -35,16 +44,18 @@ export function App() {
             className="h-full"
           >
             <Routes location={location}>
-              <Route path="/" element={<EditorPage />} />
-              <Route path="/templates" element={<TemplatesPage />} />
-              <Route path="/import" element={<ImportPage />} />
-              <Route path="/design" element={<DesignPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/" element={<HomePage />} />
+              <Route element={<AppLayout />}>
+                <Route path="/editor" element={<EditorPage />} />
+                <Route path="/templates" element={<TemplatesPage />} />
+                <Route path="/import" element={<ImportPage />} />
+                <Route path="/design" element={<DesignPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+              </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </motion.div>
         </AnimatePresence>
-      </Shell>
       </MotionConfig>
       <ToastViewport />
     </ErrorBoundary>
