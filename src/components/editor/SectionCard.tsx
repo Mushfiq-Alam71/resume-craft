@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, Eye, EyeOff, PanelLeft, ArrowUp, ArrowDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SectionId } from '@/lib/schema'
+import { Switch } from '@/components/ui/primitives'
 
 export function SectionCard({
   id,
@@ -43,8 +44,8 @@ export function SectionCard({
     <section
       id={`section-${id}`}
       className={cn(
-        'card overflow-hidden transition-opacity',
-        hidden && 'opacity-60',
+        'card overflow-hidden transition-[opacity,border-color]',
+        hidden && 'border-dashed opacity-75',
       )}
     >
       <div className="flex items-center gap-1 px-3 py-2.5">
@@ -60,7 +61,7 @@ export function SectionCard({
               <span className="truncate text-[13.5px] font-[600] text-ink">{title}</span>
               {hidden ? (
                 <span className="rounded-full bg-bg px-1.5 py-px text-[10px] font-[600] uppercase tracking-wide text-muted">
-                  off
+                  hidden
                 </span>
               ) : null}
               {sidebar && inSidebar && !hidden ? (
@@ -112,7 +113,25 @@ export function SectionCard({
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden"
           >
-            <div className="border-t border-line/70 px-3.5 pb-4 pt-3.5">{children}</div>
+            <div className="border-t border-line/70">
+              <div className="flex items-center justify-between gap-3 bg-bg/50 px-3.5 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Switch
+                    size="sm"
+                    checked={!hidden}
+                    onChange={onToggleHidden}
+                    label={hidden ? `Show ${title} section` : `Hide ${title} section`}
+                  />
+                  <span className="truncate text-[12px] font-[550] text-ink">
+                    {hidden ? 'Hidden from resume' : 'Shown in resume'}
+                  </span>
+                </div>
+                <span className="hidden shrink-0 text-[11px] text-muted sm:inline">
+                  {hidden ? 'Turn on to restore' : 'Turn off to leave out of the PDF'}
+                </span>
+              </div>
+              <div className="border-t border-line/50 px-3.5 pb-4 pt-3.5">{children}</div>
+            </div>
           </motion.div>
         ) : null}
       </AnimatePresence>

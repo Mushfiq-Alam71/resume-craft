@@ -68,6 +68,17 @@ Everything is designed to run on [Bun](https://bun.sh) 1.4+ and deploy to Vercel
 | **Languages** | Language and proficiency level | Useful for international roles; otherwise optional. |
 | **Custom** | Awards, publications, volunteering, speaking, anything else | A custom section appears with whatever title you give it. Hide it when it adds no value. |
 
+### Hide sections you don't need
+
+Every section is optional. If you have no experience yet, no certifications, or simply don't want a section in this version of the CV:
+
+1. Expand the section in the editor.
+2. At the bottom of the section, turn off **Show … in resume**, or click the eye icon in the section header.
+3. The card gets a **hidden** badge and the section disappears from the preview and the PDF. Nothing is deleted — your text stays in the editor and in your backup.
+4. Turn the switch back on (or click the eye icon again) whenever you want the section to reappear.
+
+Sections that contain no content at all are also skipped automatically, so an empty section never leaves a stray heading in the PDF. The choice is saved with the resume, survives a reload, and travels with backups, so hiding is always reversible.
+
 ### Make it fit on one page
 
 **Fit to one page** is on by default. When the content is taller than A4, the preview scales the whole sheet down just enough to fit and shows the scale in the toolbar (for example `Auto-fit 84%`). It never shrinks below 60%.
@@ -77,7 +88,7 @@ If the preview still reports more than one page:
 1. Lower **Font size** slightly (10–10.5pt is a good range).
 2. Reduce **Line height** to about 1.35–1.45.
 3. Reduce **Page margin** to 10–14mm.
-4. Hide low-value sections with the eye icon in the editor.
+4. Hide low-value sections with the switch at the bottom of each section (or the eye icon in its header) — hidden sections are kept and can be shown again at any time.
 5. Trim the oldest or least relevant bullets. Three strong bullets beat six weak ones.
 
 The setting is saved with the resume and applies to the exported PDF.
@@ -361,7 +372,7 @@ For custom templates, `localStorage["rc-templates-v1"]` uses the same wrapper wi
 | `meta.theme.margin` | 6–24 (mm). |
 | `meta.templateId` | A built-in id: `classic`, `modern`, `compact`, `cobalt`, `meridian`, `lime`; or a custom template id. Unknown ids fall back to Classic. |
 | `meta.sidebarSections` | Section ids pinned to `{{sidebar}}` in templates that have one. Use `[]` for one-column templates. |
-| `meta.hiddenSections` | Section ids to hide. |
+| `meta.hiddenSections` | Section ids to hide. Hidden sections keep their content and can be shown again from the editor. |
 
 Section ids are `summary`, `experience`, `education`, `skills`, `projects`, `certifications`, `languages`, and `custom`.
 
@@ -586,7 +597,7 @@ Because storage is per browser, use **Settings → Download backup** to move bet
 | --- | --- |
 | **PDF** opens a print dialog on Vercel | Expected: serverless hosts have no Chrome. Choose A4, margins None, background graphics on. Self-host for direct downloads. |
 | Printed PDF has white bars on the sides | The print dialog used US Letter. Choose A4, or use the direct PDF export on a machine with Chrome/Edge. |
-| Content spills onto a second page | Auto-fit stops at 60%. Lower font size/line height/margin, hide a section, or trim content. |
+| Content spills onto a second page | Auto-fit stops at 60%. Lower font size/line height/margin, hide a section with the switch at the bottom of its card, or trim content. |
 | Restore backup does nothing | The file must be valid JSON and contain a `resume` object or a top-level `basics` object. |
 | "An AI provider is needed for parsing" | Add a key in **Settings → AI provider** and click **Test connection**. |
 | AI import says it cannot read the document | Scanned PDFs have no text layer. Paste the text into the Import page instead. Legacy `.doc` files are not supported — save as `.docx` or PDF. |
