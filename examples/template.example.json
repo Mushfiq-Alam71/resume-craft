@@ -1,0 +1,8 @@
+{
+  "name": "Editorial One Column",
+  "blurb": "A calm single-column example with an accent rule, small-caps section titles, and generous spacing.",
+  "builtIn": false,
+  "hasSidebar": false,
+  "html": "<div class=\"page\">{{header}}{{summary}}{{main}}{{footer}}</div>",
+  "css": ".page { padding: var(--page-pad); }\n\n.resume-header {\n  border-bottom: 1.5pt solid var(--accent);\n  padding-bottom: calc(var(--fs) * 0.8);\n}\n\n.resume-header .name {\n  font-size: calc(var(--fs) * 2.1);\n  letter-spacing: -0.02em;\n  color: #111827;\n}\n\n.resume-header .headline {\n  margin-top: calc(var(--fs) * 0.15);\n  color: var(--accent);\n  font-size: calc(var(--fs) * 1.05);\n  font-weight: 600;\n}\n\n.resume-header .contacts {\n  margin-top: calc(var(--fs) * 0.55);\n  color: #4b5563;\n}\n\n.sec + .sec {\n  margin-top: calc(var(--fs) * 1.15);\n}\n\n.sec-title {\n  border-bottom: 0.5pt solid #d8d4f7;\n  padding-bottom: calc(var(--fs) * 0.25);\n  margin-bottom: calc(var(--fs) * 0.5);\n  font-size: calc(var(--fs) * 0.82);\n  letter-spacing: 0.16em;\n}\n\n.entry-head {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: var(--fs);\n}\n\n.entry-title {\n  color: #111827;\n}\n\n.entry-org {\n  color: #4b5563;\n}\n\n.entry-meta {\n  color: #6b7280;\n  font-size: calc(var(--fs) * 0.9);\n  text-align: right;\n  white-space: nowrap;\n}\n\n.entry + .entry {\n  margin-top: calc(var(--fs) * 0.7);\n}\n\n.bullets {\n  margin-top: calc(var(--fs) * 0.25);\n}\n\n.bullets li {\n  break-inside: avoid;\n}\n\n.bullets li + li {\n  margin-top: calc(var(--fs) * 0.15);\n}\n\n.skill-group + .skill-group {\n  margin-top: calc(var(--fs) * 0.3);\n}\n\n@page {\n  size: 210mm 297mm;\n  margin: 0;\n}\n"
+}

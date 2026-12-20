@@ -1,0 +1,53 @@
+{
+  "name": "resumecraft",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "dev": "bun run --parallel dev:web dev:api",
+    "dev:web": "vite",
+    "dev:api": "bun --watch server/index.ts",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "start": "bun run build && bun server/index.ts",
+    "test:engine": "bun scripts/test-engine.ts",
+    "test:pdf": "bun scripts/make-test-pdf.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/arimo": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/montserrat": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/poppins": "^5.3.1",
+    "@fontsource/source-serif-4": "^5.3.2",
+    "@hono/vercel": "^1.0.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^15.0.3",
+    "handlebars": "^4.7.10",
+    "hono": "^5.0.3",
+    "lucide-react": "^1.93.0",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

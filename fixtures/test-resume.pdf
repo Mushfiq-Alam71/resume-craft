@@ -1,0 +1,102 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 1600 >>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 760 Td
+(Alex Morgan) Tj
+T*
+(Senior Frontend Engineer) Tj
+T*
+(alex.morgan@hey.com | +1 \(415\) 555-0148 | San Francisco, CA) Tj
+T*
+(alexmorgan.dev | linkedin.com/in/alexmorgan | github.com/alexmorgan) Tj
+T*
+() Tj
+T*
+(SUMMARY) Tj
+T*
+(Frontend engineer with 8 years building products used by millions. Focused on) Tj
+T*
+(performance budgets, accessible interfaces and maintainable design systems.) Tj
+T*
+() Tj
+T*
+(EXPERIENCE) Tj
+T*
+(Senior Frontend Engineer, Linear  Remote  Mar 2022 to Present) Tj
+T*
+(" Led the rebuild of the issue board renderer, cutting interaction latency from) Tj
+T*
+(  180 ms to 40 ms at 5,000 issues.) Tj
+T*
+(" Designed the component primitives behind the 2023 redesign, adopted by 40+) Tj
+T*
+(  engineers across 3 product areas.) Tj
+T*
+(" Introduced a visual regression suite that catches 92% of styling bugs.) Tj
+T*
+() Tj
+T*
+(Frontend Engineer, Stripe  San Francisco, CA  Aug 2019 to Feb 2022) Tj
+T*
+(" Owned the checkout UI used by 1.2M merchants and improved conversion 4.1%.) Tj
+T*
+(" Mentored 4 engineers through their first production launches.) Tj
+T*
+() Tj
+T*
+(Software Engineer, PostHog  Remote  Jun 2017 to Jul 2019) Tj
+T*
+(" Shipped the first version of session replay, from prototype to 800 teams.) Tj
+T*
+() Tj
+T*
+(EDUCATION) Tj
+T*
+(University of Washington  B.S. Computer Science  Sep 2013 to Jun 2017) Tj
+T*
+() Tj
+T*
+(SKILLS) Tj
+T*
+(Languages: TypeScript, JavaScript, Rust, SQL) Tj
+T*
+(Frameworks: React, Next.js, Vite, Tailwind CSS, Playwright) Tj
+T*
+() Tj
+T*
+(LANGUAGES) Tj
+T*
+(English \(Native\), Spanish \(Professional\)) Tj
+T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000338 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1990
+%%EOF
