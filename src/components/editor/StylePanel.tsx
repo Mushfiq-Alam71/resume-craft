@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { Button, Slider, Switch } from '@/components/ui/primitives'
 import { MenuItem, Popover } from '@/components/ui/overlays'
 
-export function TemplateButton() {
+export function TemplateButton({ id, testId = 'template-picker' }: { id?: string; testId?: string }) {
   const resume = useResume()
   const update = useResumeStore((state) => state.update)
   const custom = useTemplateStore((state) => state.custom)
@@ -21,7 +21,17 @@ export function TemplateButton() {
       label="Choose template"
       align="start"
       trigger={({ toggle, open }) => (
-        <Button variant="secondary" size="sm" onClick={toggle} aria-expanded={open} className="gap-1.5">
+        <Button
+          id={id}
+          data-testid={testId}
+          data-template-id={current.id}
+          variant="secondary"
+          size="sm"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-label="Choose template"
+          className="gap-1.5"
+        >
           <LayoutTemplate className="size-3.5 text-muted" />
           <span className="max-w-32 truncate">{current.name}</span>
           <ChevronDown className={cn('size-3.5 text-muted transition-transform', open && 'rotate-180')} />
@@ -35,6 +45,8 @@ export function TemplateButton() {
             {templates.map((template) => (
               <MenuItem
                 key={template.id}
+                data-testid={`template-option-${template.id}`}
+                data-template-id={template.id}
                 active={template.id === current.id}
                 onClick={() => {
                   update((draft) => applyTemplate(draft, template))
@@ -85,7 +97,15 @@ export function StyleButton() {
       align="end"
       className="w-[318px]"
       trigger={({ toggle, open }) => (
-        <Button variant="secondary" size="sm" onClick={toggle} aria-expanded={open}>
+        <Button
+          id="style-picker"
+          data-testid="style-picker"
+          variant="secondary"
+          size="sm"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-label="Resume style"
+        >
           <Palette className="size-3.5 text-muted" />
           Style
         </Button>

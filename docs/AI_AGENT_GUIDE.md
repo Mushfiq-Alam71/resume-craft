@@ -17,7 +17,7 @@
 
 ## 1. Your job in one paragraph
 
-Turn the user's real background into a concise, truthful, ATS-friendly, one-page resume; format it as a single ResumeCraft JSON object; validate it; and tell the user how to load it via **Settings → Your data → Restore backup**. If the user asks for a matching visual design, also produce a template JSON with `html` and `css`.
+Turn the user's real background into a concise, truthful, ATS-friendly, one-page resume; format it as a single ResumeCraft JSON object; validate it; and tell the user how to load it — either **Settings → Your data → Restore backup** or an `/editor?import=<base64url JSON>` link. If the user asks for a matching visual design, also produce a template JSON with `html` and `css`. If you control HTTP, you can even return the finished PDF yourself with `POST /api/render`.
 
 **The one non-negotiable rule:** never invent facts. No invented employer, title, date, metric, degree, certification, tool, or achievement. If you do not have a fact, use `""`, `[]`, or omit the optional field. A shorter truthful resume beats a complete-looking fiction.
 
@@ -139,12 +139,12 @@ Handoff template:
 ```text
 Done — your resume is in my-resume.json.
 
-To load it:
-1. Open https://YOUR-PROJECT.vercel.app
-2. Go to Settings → Your data → Restore backup.
-3. Choose my-resume.json.
-4. In the editor, open Templates and pick a style (Classic ATS is the safest for automated screens).
-5. Click PDF. On Vercel, choose A4 and Margins: None in the print dialog.
+To load it, pick one:
+- Open Settings → Your data → Restore backup and choose my-resume.json, or
+- Open this link: https://YOUR-PROJECT.vercel.app/editor?import=<base64url JSON>
+
+Then open Templates and pick a style (Classic ATS is the safest for automated screens), and click PDF.
+The PDF downloads directly — there is no print dialog, on Vercel or locally.
 
 Restoring replaces the resume currently in that browser, so download a backup first if you have content you want to keep. After loading, use Settings → Download backup to save your own copy.
 ```
@@ -453,9 +453,73 @@ A template can also be included in the backup's `templates` array, but the Templ
 
 ## 6. Advanced automation
 
+### URL handoff (recommended for browser agents)
+
+Build the URL from the JSON — no file picker, no `localStorage` writes:
+
+```text
+https://YOUR-PROJECT.vercel.app/editor?import=<base64url JSON>&export=pdf
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| `import` | Base64url of the resume JSON (bare resume, `{ resume }`, or a full backup). |
+| `data` | The same payload as URL-encoded raw JSON instead of base64url. |
+| `template` | Built-in template id to apply: `classic`, `modern`, `compact`, `cobalt`, `meridian`, `lime`. Works with or without an import. |
+| `export` | `pdf` (or `download`, `1`, `true`, `yes`) downloads the PDF once the document renders. |
+
+```js
+// Node / Bun: build a link from the resume object
+const payload = Buffer.from(JSON.stringify(resume)).toString('base64url')
+const url = `https://YOUR-PROJECT.vercel.app/editor?import=${payload}&template=classic&export=pdf`
+```
+
+Behaviour to rely on:
+
+- The payload is validated with the same schema as **Restore backup**; invalid input shows an error toast and leaves the current resume untouched.
+- The `import`, `data`, and `template` parameters are removed from the address bar after they are applied. `export` is kept.
+- The PDF download starts automatically after the preview renders, so a Playwright `page.waitForEvent('download')` works without clicking anything.
+- Keep the JSON compact (a few kilobytes) to stay inside proxy URL limits. Larger resumes should use `POST /api/render`.
+
+Stable selectors if you drive the UI instead:
+
+| Element | Selector |
+| --- | --- |
+| Download PDF | `#download-pdf` (`data-pdf-state`: `idle`, `working`, `downloaded`, `error`) |
+| Download PDF (preview pane) | `#download-pdf-preview` |
+| Export state (live region) | `#pdf-export-status[data-state]` |
+| Template picker | `#template-picker` |
+| Template option | `[data-testid="template-option-classic"]` |
+| Restore backup | `#restore-backup` and `#restore-backup-input` |
+| Download backup | `#download-backup` |
+
+### Render a PDF from JSON with one request
+
+`POST /api/render` takes the resume JSON and returns the PDF file. No browser, UI, or API key is needed.
+
+```bash
+curl -X POST https://YOUR-PROJECT.vercel.app/api/render \
+  -H "content-type: application/json" \
+  --data-binary @my-resume.json \
+  -o resume.pdf
+```
+
+The body may be a bare resume object, `{ "resume": ... }`, or a full backup. Optional fields:
+
+| Field | Purpose |
+| --- | --- |
+| `templateId` | Built-in template id. Defaults to `meta.templateId`, then `classic`. |
+| `template` | Custom `{ html, css, hasSidebar?, sectionLabels?, supportsPhoto?, shortSocialLinks? }`. |
+| `theme` | Partial overrides: `font`, `fontSize`, `lineHeight`, `accent`, `margin`, `fitToOnePage`. |
+| `filename` | Download name. Defaults to `meta.title`, or `<full name> — Resume` when no title was set. |
+
+`auto-fit` runs on the server, so long content is still scaled onto one A4 page. The response headers include `X-ResumeCraft-Template` and `X-ResumeCraft-Renderer`; errors come back as JSON with an `error` message and a `code`. `GET /api/health` reports `pdf.available` and `pdf.renderer`.
+
+Server renders use the system font stack because the deployment's hashed webfont assets are not available to the API. Use the editor's **PDF** button when pixel-identical webfonts matter.
+
 ### Load a resume directly into `localStorage`
 
-If you control a browser, set `rc-resume-v1` before the app loads:
+As a fallback, if you control a browser, set `rc-resume-v1` before the app loads:
 
 ```js
 localStorage.setItem(
@@ -491,15 +555,14 @@ Each template object needs at least `name`, `html`, `css`, `hasSidebar`, and `bu
 - Do not clear `localStorage`.
 - Do not upload the user's resume to a third-party service unless the user explicitly asks and understands the privacy trade-off.
 
-### API alternative
+### AI endpoints (not needed for a JSON handoff)
 
-The app has a server-side extraction endpoint, but an agent generating a CV does not need it:
+These exist for the app itself and require the user's provider settings:
 
 - `POST /api/ai/extract` with `{ text, settings }` returns `{ resume }`.
 - `POST /api/ai/template` with `{ settings, images?, instructions?, previous? }` returns `{ template }`.
-- `POST /api/pdf` with `{ html, filename, baseHref }` returns a PDF when a local Chrome/Edge is available.
-
-These require provider settings and are intended for the app, not for anonymous public use.
+- `POST /api/pdf` with `{ html, filename, baseHref }` returns a PDF of a full resume document.
+- `POST /api/render` with resume JSON returns a PDF directly (see above).
 
 ---
 
@@ -590,5 +653,5 @@ Before you answer the user:
 - [ ] Skills are grouped and split into array items.
 - [ ] No markdown, HTML, leading bullet characters, or placeholder text remains.
 - [ ] No duplicate roles or bullets.
-- [ ] The handoff explains **Settings → Restore backup** and the A4 print settings.
+- [ ] The handoff explains **Settings → Restore backup** (or an `?import=` link) and that **PDF** downloads directly.
 - [ ] I reminded the user to download a backup after loading.

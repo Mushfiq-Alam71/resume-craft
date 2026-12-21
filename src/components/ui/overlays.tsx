@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
@@ -77,19 +77,20 @@ export function MenuItem({
   disabled,
   icon,
   shortcut,
+  ...props
 }: {
   children: ReactNode
   onClick?: () => void
   active?: boolean
-  disabled?: boolean
   icon?: ReactNode
   shortcut?: ReactNode
-}) {
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'children'>) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
+      {...props}
       className={cn(
         'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-[500] transition-colors disabled:opacity-50',
         active ? 'bg-accent-soft text-accent' : 'text-ink-soft hover:bg-bg hover:text-ink',

@@ -1,6 +1,7 @@
 import { Minus, Plus, Maximize2, Download, AlertTriangle, PencilLine, Shrink } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useAppStore } from '@/lib/app-store'
+import type { PdfExportState } from '@/lib/export-pdf'
 import { cn } from '@/lib/utils'
 import {
   A4_WIDTH_PX,
@@ -15,11 +16,15 @@ export function PreviewPane({
   frameRef,
   className,
   onEdit,
+  onDownloadPdf,
+  pdfState = 'idle',
 }: {
   document: string
   frameRef: RefObject<ResumeFrameHandle | null>
   className?: string
   onEdit?: () => void
+  onDownloadPdf?: () => void
+  pdfState?: PdfExportState
 }) {
   const zoom = useAppStore((state) => state.zoom)
   const setZoom = useAppStore((state) => state.setZoom)
@@ -120,12 +125,14 @@ export function PreviewPane({
             </span>
           )}
           <Button
+            id="download-pdf-preview"
+            data-testid="download-pdf-preview"
+            data-pdf-state={pdfState}
             size="sm"
             variant="secondary"
-            onClick={async () => {
-              const ok = await frameRef.current?.exportPdf()
-              if (!ok) frameRef.current?.print()
-            }}
+            loading={pdfState === 'working'}
+            onClick={onDownloadPdf}
+            aria-label="Download PDF"
           >
             <Download className="size-3.5" />
             PDF

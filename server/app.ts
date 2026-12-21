@@ -1,15 +1,11 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
-import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { parseResume } from '../src/lib/schema'
 import { EXTRACT_SYSTEM, TEMPLATE_SYSTEM } from './prompts'
 import { ProviderError, parseJsonLoose, runPrompt, type ProviderSettings } from './providers'
+import { contentDisposition, pdfCapabilities, PdfUnavailableError, renderPdf, safeFilename } from './pdf'
+import { readRenderRequest, RenderInputError, type RenderDocument } from './render-document'
 
 const MAX_TEXT = 200_000
 
@@ -69,67 +65,56 @@ function readImages(body: {
     })
 }
 
-app.get('/api/health', (c) => c.json({ ok: true, service: 'resumecraft', time: new Date().toISOString() }))
+app.get('/api/health', async (c) =>
+  c.json({
+    ok: true,
+    service: 'resumecraft',
+    time: new Date().toISOString(),
+    pdf: await pdfCapabilities(),
+  }),
+)
 
 /* -------------------------------------------------------------------------- */
 /*  Exact-A4 PDF export                                                        */
 /* -------------------------------------------------------------------------- */
 // Browsers cannot be told to change the print dialog's paper size, and on an
 // en-US machine that default is US Letter — which centres the A4 resume and
-// leaves white bars down both sides. Rendering the resume with a local headless
+// leaves white bars down both sides. Rendering the resume with a headless
 // browser lets us pass the exact page box instead of relying on the dialog.
+//
+// `server/pdf.ts` picks the browser: a locally installed Chrome/Edge when one
+// exists, otherwise the Chromium binary bundled for serverless hosts (Vercel).
 
-const BROWSER_CANDIDATES = [
-  process.env.RC_BROWSER,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/microsoft-edge',
-].filter((value): value is string => Boolean(value))
+const MAX_HTML = 8_000_000
+const MAX_RENDER_BODY = 4 * 1024 * 1024
 
-function findBrowser(): string | undefined {
-  return BROWSER_CANDIDATES.find((candidate) => {
-    try {
-      return existsSync(candidate)
-    } catch {
-      return false
-    }
+function pdfResponse(pdf: Uint8Array, filename: string, headers: Record<string, string> = {}) {
+  return new Response(pdf as unknown as BodyInit, {
+    headers: {
+      'content-type': 'application/pdf',
+      'content-disposition': contentDisposition(filename),
+      'cache-control': 'no-store',
+      ...headers,
+    },
   })
 }
 
-function runBrowser(bin: string, args: string[], timeoutMs = 40_000): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { stdio: 'ignore' })
-    const timer = setTimeout(() => {
-      child.kill()
-      reject(new Error('PDF render timed out'))
-    }, timeoutMs)
-    child.on('error', (error) => {
-      clearTimeout(timer)
-      reject(error)
-    })
-    child.on('exit', (code) => {
-      clearTimeout(timer)
-      if (code === 0) resolve()
-      else reject(new Error(`PDF renderer exited with code ${code}`))
-    })
-  })
+function pdfFailure(c: Context, error: unknown, scope: string) {
+  if (error instanceof PdfUnavailableError) {
+    return c.json(
+      {
+        error: error.message,
+        code: 'pdf_unavailable',
+        hint: 'Set RC_BROWSER to a Chrome/Edge path, or deploy where the bundled Chromium can run.',
+      },
+      501,
+    )
+  }
+  console.error(`[api/${scope}]`, error)
+  return c.json({ error: 'Could not render the PDF. Try again.', code: 'pdf_failed' }, 500)
 }
 
-function safeFilename(value: unknown): string {
-  const base = String(value ?? 'resume')
-    .replace(/\.pdf$/i, '')
-    .replace(/[^\w .-]+/g, '')
-    .trim()
-  return (base || 'resume').slice(0, 80)
-}
+app.get('/api/pdf', (c) => c.json({ error: 'POST { html, filename } to render a PDF.' }, 405))
 
 app.post(
   '/api/pdf',
@@ -144,54 +129,70 @@ app.post(
       filename?: unknown
     }
     const html = typeof body.html === 'string' ? body.html : ''
-    if (!html.includes('class="page"') || html.length > 8_000_000) {
+    if (!html.includes('class="page"') || html.length > MAX_HTML) {
       throw new ProviderError(400, 'Nothing to export.')
-    }
-    const bin = findBrowser()
-    if (!bin) {
-      // No local Chromium: let the client fall back to the browser print dialog.
-      return c.json({ error: 'PDF export needs Chrome or Edge installed on this computer.' }, 501)
     }
 
     const fallbackOrigin = new URL(c.req.url).origin
     const baseHref = typeof body.baseHref === 'string' && /^https?:\/\//.test(body.baseHref) ? body.baseHref : fallbackOrigin
     const filename = safeFilename(body.filename)
 
-    const dir = await mkdtemp(join(tmpdir(), 'rc-pdf-'))
-    const htmlPath = join(dir, 'resume.html')
-    const pdfPath = join(dir, 'resume.pdf')
+    // Root-relative font stylesheets (`/assets/…`) need a base so the headless
+    // renderer loads them from the running app instead of `file://`.
+    const withBase = /<head[^>]*>/i.test(html)
+      ? html.replace(/<head([^>]*)>/i, (match) => `${match}<base href="${baseHref.replace(/"/g, '&quot;')}/" />`)
+      : html
+
     try {
-      // Root-relative font stylesheets (`/assets/…`) need a base so the headless
-      // renderer loads them from the running app instead of `file://`.
-      const withBase = /<head[^>]*>/i.test(html)
-        ? html.replace(/<head([^>]*)>/i, (match) => `${match}<base href="${baseHref.replace(/"/g, '&quot;')}/" />`)
-        : html
-      await writeFile(htmlPath, withBase, 'utf8')
+      const { pdf, renderer } = await renderPdf(withBase)
+      return pdfResponse(pdf, filename, { 'x-resumecraft-renderer': renderer })
+    } catch (error) {
+      return pdfFailure(c, error, 'pdf')
+    }
+  },
+)
 
-      await runBrowser(bin, [
-        '--headless=new',
-        '--disable-gpu',
-        '--no-first-run',
-        '--no-pdf-header-footer',
-        '--virtual-time-budget=8000',
-        `--user-data-dir=${join(dir, 'profile')}`,
-        `--print-to-pdf=${pdfPath}`,
-        pathToFileURL(htmlPath).href,
-      ])
+/* -------------------------------------------------------------------------- */
+/*  Resume JSON → PDF (no UI required)                                         */
+/* -------------------------------------------------------------------------- */
 
-      const pdf = await readFile(pdfPath)
-      return new Response(pdf, {
-        headers: {
-          'content-type': 'application/pdf',
-          'content-disposition': `attachment; filename="${filename}.pdf"`,
-          'cache-control': 'no-store',
-        },
+app.get('/api/render', (c) =>
+  c.json(
+    {
+      error: 'POST a resume JSON body to render a PDF.',
+      accepts: '{ resume, templateId?, template?, theme?, filename? }',
+      example: 'curl -X POST /api/render -H "content-type: application/json" -d @my-resume.json -o resume.pdf',
+    },
+    405,
+  ),
+)
+
+app.post(
+  '/api/render',
+  bodyLimit({
+    maxSize: MAX_RENDER_BODY,
+    onError: (c) => c.json({ error: 'That resume is too large to render.' }, 413),
+  }),
+  async (c) => {
+    const body = await c.req.json().catch(() => null)
+    let document: RenderDocument
+    try {
+      document = readRenderRequest(body)
+    } catch (error) {
+      if (error instanceof RenderInputError) {
+        return c.json({ error: error.message, code: 'invalid_resume' }, 400)
+      }
+      throw error
+    }
+
+    try {
+      const { pdf, renderer } = await renderPdf(document.html, { applyAutoFit: true })
+      return pdfResponse(pdf, document.filename, {
+        'x-resumecraft-template': document.templateId,
+        'x-resumecraft-renderer': renderer,
       })
     } catch (error) {
-      console.error('[api/pdf]', error)
-      return c.json({ error: 'Could not render the PDF on this machine.' }, 500)
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => {})
+      return pdfFailure(c, error, 'render')
     }
   },
 )

@@ -322,14 +322,23 @@ export function SettingsPage() {
             </div>
 
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
-              <Button variant="secondary" size="sm" onClick={exportBackup}>
+              <Button
+                id="download-backup"
+                data-testid="download-backup"
+                variant="secondary"
+                size="sm"
+                onClick={exportBackup}
+              >
                 <Download className="size-3.5" />
                 Download backup
               </Button>
               <input
                 ref={importRef}
+                id="restore-backup-input"
+                data-testid="restore-backup-input"
                 type="file"
                 accept=".json,application/json"
+                aria-label="Backup file"
                 className="hidden"
                 onChange={(event) => {
                   const file = event.target.files?.[0]
@@ -337,15 +346,34 @@ export function SettingsPage() {
                   event.target.value = ''
                 }}
               />
-              <Button variant="secondary" size="sm" onClick={() => importRef.current?.click()}>
+              <Button
+                id="restore-backup"
+                data-testid="restore-backup"
+                variant="secondary"
+                size="sm"
+                onClick={() => importRef.current?.click()}
+              >
                 <Upload className="size-3.5" />
                 Restore backup
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => setConfirmReset(true)}>
+              <Button
+                id="reset-to-sample"
+                data-testid="reset-to-sample"
+                variant="secondary"
+                size="sm"
+                onClick={() => setConfirmReset(true)}
+              >
                 <RefreshCw className="size-3.5" />
                 Reset to sample
               </Button>
-              <Button variant="ghost" size="sm" className="text-danger hover:bg-danger-soft" onClick={() => setConfirmClear(true)}>
+              <Button
+                id="clear-local-data"
+                data-testid="clear-local-data"
+                variant="ghost"
+                size="sm"
+                className="text-danger hover:bg-danger-soft"
+                onClick={() => setConfirmClear(true)}
+              >
                 <Trash2 className="size-3.5" />
                 Clear local data
               </Button>
@@ -365,12 +393,17 @@ export function SettingsPage() {
               <li className="flex gap-2">
                 <Check className="mt-0.5 size-3.5 shrink-0 text-success" />
                 Click <span className="font-[600] text-ink-soft">PDF</span> in the editor to download an exact
-                A4 copy — 210 × 297 mm with no margins, rendered locally with the Chrome/Edge on this computer.
+                A4 copy — 210 × 297 mm with no margins. It is printed by a headless Chrome/Edge, so no print
+                dialog ever opens.
               </li>
               <li className="flex gap-2">
                 <Check className="mt-0.5 size-3.5 shrink-0 text-success" />
-                To put it on paper, open the downloaded PDF and print at 100% on A4. Printing the web page
-                directly goes through the browser dialog, whose default paper is Letter and adds side margins.
+                On a hosted deployment, the server uses a bundled Chromium, so the PDF downloads the same way on
+                Vercel as it does locally.
+              </li>
+              <li className="flex gap-2">
+                <Check className="mt-0.5 size-3.5 shrink-0 text-success" />
+                To put it on paper, open the downloaded PDF and print at 100% on A4.
               </li>
               <li className="flex gap-2">
                 <Check className="mt-0.5 size-3.5 shrink-0 text-success" />

@@ -1,5 +1,5 @@
 // Sanity checks for the rendering pipeline. Run with `bun run test:engine`.
-import { buildResumeDocument, buildSectionBuckets, renderSection } from '../src/lib/render'
+import { buildResumeDocument, buildSectionBuckets, renderSection, resumeDocumentTitle } from '../src/lib/render'
 import { parseResume } from '../src/lib/schema'
 import { sampleResume } from '../src/lib/sample'
 import { mergeResume, adoptContent } from '../src/lib/merge'
@@ -9,6 +9,8 @@ import { modernTemplate } from '../src/templates/modern'
 import { compactTemplate } from '../src/templates/compact'
 import { builtInTemplates } from '../src/templates'
 import { applyTemplate } from '../src/lib/apply-template'
+import { parseImportValue, readEditorParams } from '../src/lib/url-params'
+import { readRenderRequest } from '../server/render-document'
 
 let failures = 0
 
@@ -18,6 +20,15 @@ function check(name: string, condition: boolean) {
   } else {
     failures++
     console.error(`  FAIL ${name}`)
+  }
+}
+
+function throws(run: () => unknown) {
+  try {
+    run()
+    return false
+  } catch {
+    return true
   }
 }
 
@@ -228,6 +239,80 @@ check('backup rejects junk', (() => {
     return true
   }
 })())
+
+console.log('url handoff')
+const handoffResume = parseResume({
+  basics: { fullName: 'Taylor Agent', email: 'taylor@example.com' },
+  summary: 'Automation engineer.',
+  experience: [{ role: 'Engineer', company: 'Test Co', bullets: ['Shipped a headless pipeline.'] }],
+})
+const base64Payload = Buffer.from(JSON.stringify(handoffResume)).toString('base64url')
+const fromBase64 = parseImportValue(base64Payload)
+check('base64url import decodes', fromBase64.resume.basics.fullName === 'Taylor Agent')
+check('base64url import keeps experience', fromBase64.resume.experience.length === 1)
+check('base64url import accepts padding-free input', !base64Payload.includes('='))
+const fromJson = parseImportValue(JSON.stringify({ resume: handoffResume }))
+check('raw JSON import decodes', fromJson.resume.basics.email === 'taylor@example.com')
+const fromBackup = parseImportValue(JSON.stringify(buildBackup(sampleResume)))
+check('backup wrapper import works', fromBackup.resume.basics.fullName === sampleResume.basics.fullName)
+check('invalid payload is rejected', throws(() => parseImportValue('%%%not-json%%%')))
+check('payload without a resume is rejected', throws(() => parseImportValue('{"nope":true}')))
+check('empty payload is rejected', throws(() => parseImportValue('   ')))
+const params = readEditorParams('?import=abc&template=modern&export=pdf')
+check('url: import value is read', params.importValue === 'abc')
+check('url: template is read', params.templateId === 'modern')
+check('url: export=pdf is a request', params.exportPdf)
+check('url: data= is an alias for import', readEditorParams('?data=%7B%7D').importValue === '{}')
+check('url: bare export flag counts', readEditorParams('?export').exportPdf)
+check('url: export=false opts out', !readEditorParams('?export=false').exportPdf)
+check('url: download=true counts', readEditorParams('?download=true').exportPdf)
+check('url: no export flag by default', !readEditorParams('').exportPdf)
+
+console.log('render api document')
+const rawResume = {
+  basics: { fullName: 'Taylor Agent', email: 'taylor@example.com' },
+  summary: 'Automation engineer.',
+  experience: [{ role: 'Engineer', company: 'Test Co', bullets: ['Shipped a headless pipeline.'] }],
+}
+const apiDocument = readRenderRequest({ resume: rawResume })
+check('api: builds a page', apiDocument.html.includes('class="page"'))
+check('api: includes the resume content', apiDocument.html.includes('Taylor Agent'))
+check('api: defaults to classic', apiDocument.templateId === 'classic')
+check(
+  'document title falls back to the full name',
+  resumeDocumentTitle(parseResume({ basics: { fullName: 'Taylor Agent' } })) === 'Taylor Agent — Resume',
+)
+check('api: filename falls back to the full name', apiDocument.filename === 'Taylor Agent Resume')
+check('api: template defaults are applied', apiDocument.html.includes('--accent:#1f2937'))
+const modernDocument = readRenderRequest({ resume: handoffResume, templateId: 'modern' })
+check('api: templateId override wins', modernDocument.templateId === 'modern')
+check('api: override applies template defaults', modernDocument.html.includes('--accent:#4f46e5'))
+const bareDocument = readRenderRequest(handoffResume)
+check('api: a bare resume body works', bareDocument.html.includes('Taylor Agent'))
+const themed = readRenderRequest({
+  resume: handoffResume,
+  theme: { fontSize: 9.5, accent: '#0f766e' },
+  filename: 'Taylor Agent CV.pdf',
+})
+check('api: theme overrides are applied', themed.html.includes('--fs:9.5pt') && themed.html.includes('--accent:#0f766e'))
+check('api: filename override is sanitised', themed.filename === 'Taylor Agent CV')
+const customDocument = readRenderRequest({
+  resume: handoffResume,
+  template: { name: 'Tiny', html: '<div class="page">{{main}}</div>', css: '.page { padding: 0 }' },
+})
+check('api: custom template is used', customDocument.templateId === 'custom_api')
+check(
+  'api: custom template renders sections',
+  customDocument.html.includes('class="page"') && customDocument.html.includes('data-section="experience"'),
+)
+check('api: missing resume is rejected', throws(() => readRenderRequest({ nothing: true })))
+check('api: non-object body is rejected', throws(() => readRenderRequest('nope')))
+check('api: template without placeholders is rejected', throws(() =>
+  readRenderRequest({ resume: handoffResume, template: { html: '<div></div>', css: 'x' } }),
+))
+check('api: out-of-range theme is rejected', throws(() =>
+  readRenderRequest({ resume: handoffResume, theme: { fontSize: 40 } }),
+))
 
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`)

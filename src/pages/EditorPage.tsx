@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlignLeft,
@@ -24,8 +24,11 @@ import { useTemplateStore } from '@/lib/template-store'
 import { builtInTemplates, findTemplate } from '@/templates'
 import type { Resume, SectionId } from '@/lib/schema'
 import { SECTION_IDS, SECTION_LABELS } from '@/lib/schema'
-import { buildResumeDocument } from '@/lib/render'
+import { buildResumeDocument, resumeDocumentTitle } from '@/lib/render'
+import { applyTemplate } from '@/lib/apply-template'
 import { RESUME_FONT_HREFS } from '@/lib/fonts'
+import { clearImportParams, parseImportValue, readEditorParams } from '@/lib/url-params'
+import type { PdfExportState } from '@/lib/export-pdf'
 import { toast } from '@/lib/toast-store'
 import { cn } from '@/lib/utils'
 import { useDebouncedValue } from '@/hooks/use-debounced'
@@ -119,6 +122,12 @@ export function EditorPage() {
   const template = findTemplate(templates, resume.meta.templateId)
   const frameRef = useRef<ResumeFrameHandle>(null)
   const [view, setView] = useState<'edit' | 'preview'>('edit')
+  // URL handoff for automation: `?import=` / `?data=` / `?template=` / `?export=pdf`.
+  const [params] = useState(() => readEditorParams(window.location.search))
+  const [pdfState, setPdfState] = useState<PdfExportState>('idle')
+  const exportingRef = useRef(false)
+  const importedRef = useRef(false)
+  const autoExportRef = useRef(false)
 
   const resumeHtml = useMemo(
     () =>
@@ -148,33 +157,99 @@ export function EditorPage() {
     return ordered
   }, [resume.meta.sectionOrder])
 
-  const handleExport = async () => {
-    // The preview iframe is hidden below the xl breakpoint; make it visible so it
-    // is laid out and can be snapshotted for the PDF renderer.
-    setView('preview')
-    await new Promise((resolve) => window.setTimeout(resolve, 90))
-    const ok = await frameRef.current?.exportPdf()
-    if (ok) {
-      toast.success('PDF downloaded', 'Exact A4 copy of the preview — no side margins.')
+  // Apply `?import=` / `?data=` / `?template=` before the first paint, so the
+  // preview never flashes the resume that was already in localStorage.
+  useLayoutEffect(() => {
+    if ((!params.importValue && !params.templateId) || importedRef.current) return
+    importedRef.current = true
+    try {
+      if (params.importValue) {
+        const imported = parseImportValue(params.importValue)
+        const store = useResumeStore.getState()
+        store.replace(imported.resume)
+        for (const item of imported.templates) {
+          useTemplateStore.getState().add({
+            name: item.name,
+            blurb: item.blurb,
+            html: item.html,
+            css: item.css,
+            hasSidebar: item.hasSidebar,
+            defaults: item.defaults,
+            sectionLabels: item.sectionLabels,
+            sidebarDefaults: item.sidebarDefaults,
+          })
+        }
+        toast.success(
+          'Resume imported from link',
+          `${imported.resume.basics.fullName || 'Resume'} is loaded in this browser.`,
+        )
+      }
+      if (params.templateId) {
+        const available = [...builtInTemplates, ...useTemplateStore.getState().custom]
+        const requested = available.find((item) => item.id === params.templateId)
+        if (requested) useResumeStore.getState().update((draft) => applyTemplate(draft, requested))
+        else toast.error('Unknown template in URL', `No template with the id “${params.templateId}”.`)
+      }
+    } catch (error) {
+      toast.error('Import link failed', error instanceof Error ? error.message : 'That link does not contain a resume.')
+    } finally {
+      clearImportParams()
+    }
+  }, [params])
+
+  /**
+   * Downloads the PDF. Always a real file: the server's headless browser prints
+   * the exact preview document, and failures surface as an error — the browser
+   * print dialog is never opened.
+   */
+  const runExport = useCallback(async (expectedDocument?: string) => {
+    if (exportingRef.current) return
+    const frame = frameRef.current
+    if (!frame) {
+      toast.error('PDF export is not ready', 'Wait for the preview to finish loading and try again.')
       return
     }
-    // No local renderer (e.g. a serverless host): fall back to the print dialog.
-    handlePrint()
-  }
+    exportingRef.current = true
+    setPdfState('working')
+    try {
+      // The preview iframe is hidden below the xl breakpoint; make it visible so
+      // it is laid out before it is captured.
+      setView('preview')
+      await new Promise((resolve) => window.setTimeout(resolve, 90))
+      const ready = await frame.whenReady(expectedDocument)
+      if (!ready) {
+        setPdfState('error')
+        toast.error('PDF export timed out', 'The preview did not finish loading. Try again.')
+        return
+      }
+      const result = await frame.exportPdf()
+      if (result.ok) {
+        setPdfState('downloaded')
+        toast.success('PDF downloaded', 'Exact A4 copy of the preview — no side margins.')
+      } else {
+        setPdfState('error')
+        toast.error('PDF export failed', result.error)
+      }
+    } finally {
+      exportingRef.current = false
+    }
+  }, [])
 
-  const handlePrint = () => {
-    // The iframe is hidden below the xl breakpoint; make it visible so print
-    // layout is computed by the browser before the dialog opens.
-    setView('preview')
-    window.setTimeout(() => {
-      frameRef.current?.print()
-    }, 90)
-    toast.info('Pick “Save as PDF” — set Paper to A4', 'Print margins can leave side bars; choose Paper: A4 and Margins: None.')
-  }
+  // `?export=pdf`: wait for the debounced document to settle, then download
+  // once. The debounce dependency restarts the timer if the import lands late.
+  useEffect(() => {
+    if (!params.exportPdf || autoExportRef.current) return
+    const timer = window.setTimeout(() => {
+      if (autoExportRef.current) return
+      autoExportRef.current = true
+      void runExport(debouncedDocument)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [params.exportPdf, debouncedDocument, runExport])
 
   useEffect(() => {
-    document.title = resume.meta.title ? `${resume.meta.title} · ResumeCraft` : 'ResumeCraft'
-  }, [resume.meta.title])
+    document.title = `${resumeDocumentTitle(resume)} · ResumeCraft`
+  }, [resume])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -184,12 +259,12 @@ export function EditorPage() {
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'p') {
         event.preventDefault()
-        handleExport()
+        void runExport()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [runExport])
 
   const moveSection = (id: SectionId, up: boolean) => {
     update((draft) => {
@@ -211,6 +286,16 @@ export function EditorPage() {
           view === 'preview' && 'hidden xl:flex',
         )}
       >
+        {/* Automation hook: a stable, readable status for the PDF export. */}
+        <p id="pdf-export-status" data-state={pdfState} role="status" aria-live="polite" className="sr-only">
+          {pdfState === 'working'
+            ? 'Preparing PDF download'
+            : pdfState === 'downloaded'
+              ? 'PDF downloaded'
+              : pdfState === 'error'
+                ? 'PDF export failed'
+                : 'PDF export idle'}
+        </p>
         <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3.5">
           <input
             value={resume.meta.title}
@@ -220,7 +305,7 @@ export function EditorPage() {
             className="min-w-0 flex-1 truncate rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-[14px] font-[600] text-ink transition hover:border-line focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent-ring/30"
           />
           <div className="hidden items-center gap-1.5 lg:flex">
-            <TemplateButton />
+            <TemplateButton id="template-picker" testId="template-picker" />
             <StyleButton />
           </div>
           <Button
@@ -233,14 +318,23 @@ export function EditorPage() {
             <Eye className="size-3.5" />
             <span className="hidden sm:inline">Preview</span>
           </Button>
-          <Button size="sm" onClick={handleExport} className="shrink-0">
+          <Button
+            id="download-pdf"
+            data-testid="download-pdf"
+            data-pdf-state={pdfState}
+            size="sm"
+            onClick={() => void runExport()}
+            loading={pdfState === 'working'}
+            className="shrink-0"
+            aria-label="Download PDF"
+          >
             <Download className="size-3.5" />
             <span className="hidden sm:inline">PDF</span>
           </Button>
         </div>
 
         <div className="flex items-center gap-1.5 border-b border-line px-3.5 py-2 lg:hidden">
-          <TemplateButton />
+          <TemplateButton id="template-picker-mobile" testId="template-picker-mobile" />
           <StyleButton />
         </div>
 
@@ -289,10 +383,11 @@ export function EditorPage() {
                         </Link>
                         <button
                           type="button"
-                          onClick={handleExport}
+                          data-testid="download-pdf-welcome"
+                          onClick={() => void runExport()}
                           className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-2 text-left text-[12px] font-[550] text-ink-soft transition hover:border-accent/40 hover:text-accent"
                         >
-                          <Printer className="size-3.5 shrink-0" /> Print to PDF
+                          <Printer className="size-3.5 shrink-0" /> Download PDF
                         </button>
                       </div>
                     </div>
@@ -366,6 +461,8 @@ export function EditorPage() {
       <PreviewPane
         document={debouncedDocument}
         frameRef={frameRef}
+        onDownloadPdf={() => void runExport()}
+        pdfState={pdfState}
         onEdit={() => setView('edit')}
         className={cn('flex-1', view === 'edit' && 'hidden xl:flex')}
       />

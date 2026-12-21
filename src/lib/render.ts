@@ -353,6 +353,18 @@ html[data-measure] .page { min-height: 0 !important; }
 .entry-link { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 2px; }
 `
 
+/**
+ * The printable document title, which the PDF filename is derived from.
+ * Falls back to the person's name when the internal title was never set, so
+ * agents that omit `meta.title` don't ship "My Resume.pdf".
+ */
+export function resumeDocumentTitle(resume: Resume): string {
+  const title = resume.meta.title.trim()
+  if (title && title !== 'My Resume') return title
+  const name = resume.basics.fullName.trim()
+  return name ? `${name} — Resume` : title || 'Resume'
+}
+
 export type BuildDocumentInput = {
   resume: Resume
   templateHtml: string
@@ -398,7 +410,7 @@ export function buildResumeDocument({
   const autoFit = theme.fitToOnePage !== false ? ' data-autofit' : ''
 
   return `<!doctype html><html${autoFit}><head><meta charset="utf-8" />
-<title>${esc(resume.meta.title || 'Resume')}</title>
+<title>${esc(resumeDocumentTitle(resume))}</title>
 ${fontHrefs.map((href) => `<link rel="stylesheet" href="${href}" />`).join('')}
 <style>:root{${vars}}</style>
 <style>${BASE_CSS}</style>

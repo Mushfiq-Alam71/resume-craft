@@ -7,7 +7,7 @@ A private, local-first resume studio. Write or import a resume once, then restyl
 
 > **Before you publish this repo:** replace every `YOUR-PROJECT` and `YOUR-USERNAME` occurrence with your Vercel deployment and GitHub repository. They are the only placeholders in this file.
 
-> **Are you an AI agent?** Read [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md), produce one resume JSON in the documented shape, and tell the human to load it via **Settings → Your data → Restore backup**. No API key or account is needed for that path.
+> **Are you an AI agent?** Read [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md), produce one resume JSON in the documented shape, and hand it over as **Settings → Your data → Restore backup**, an `/editor?import=<base64url JSON>` link, or `POST /api/render` for the finished PDF. No API key or account is needed for any of those paths.
 
 ---
 
@@ -51,7 +51,7 @@ Everything is designed to run on [Bun](https://bun.sh) 1.4+ and deploy to Vercel
 3. **Write or import your content.** Edit the sections directly, or use **Import** to turn an existing PDF/DOCX/TXT/MD file into structured fields.
 4. **Pick a template.** Open **Templates**, preview a few, and click **Use template**. Every template is live-thumbnailed with your content.
 5. **Tune the style.** Use **Style** in the editor for font, font size, line height, accent colour, page margin, and **Fit to one page**.
-6. **Download the PDF.** Click **PDF** (or `Ctrl/Cmd + P`). When you run ResumeCraft locally with Chrome or Edge installed, it downloads an exact A4 copy. On Vercel, choose **Save as PDF**, paper **A4**, margins **None** in the print dialog.
+6. **Download the PDF.** Click **PDF** (or `Ctrl/Cmd + P`). It always downloads an exact A4 file — no print dialog, locally or on Vercel.
 7. **Back up.** **Settings → Download backup** saves the resume, style and custom templates as one JSON file. Do this before changing devices or clearing browser data.
 
 ### What to put in each section
@@ -95,12 +95,14 @@ The setting is saved with the resume and applies to the exported PDF.
 
 ### Export a PDF
 
-1. Click **PDF** in the editor toolbar.
-2. If the app can reach a local headless Chrome/Edge (when you run it yourself), it downloads a 210 × 297mm PDF with zero margins.
-3. On Vercel, the serverless function cannot launch a browser, so the app opens the browser's print dialog instead. Choose **Save as PDF**, **Paper: A4**, **Margins: None**, and enable **Background graphics** for the most faithful result.
+1. Click **PDF** in the editor toolbar (or in the preview toolbar).
+2. The app downloads a 210 × 297 mm PDF with zero margins. It never opens the print dialog.
+3. The PDF is printed by headless Chrome/Edge from the same HTML/CSS the preview uses: locally from your installed browser, and on Vercel from the Chromium bundled into the serverless function.
 4. To print on paper, open the downloaded PDF and print at 100% on A4.
 
-Chrome and Edge produce the most faithful output. The preview already shows true-scale A4 pages with dashed page-break guides, so what you see is what prints.
+The preview already shows true-scale A4 pages with dashed page-break guides, so what you see is what prints. If the server cannot start a browser at all, the editor shows an error instead of silently falling back to the print dialog.
+
+**Automation hooks:** the toolbar button has `id="download-pdf"` and `data-testid="download-pdf"`, and its `data-pdf-state` attribute moves through `idle → working → downloaded | error`. A hidden `#pdf-export-status` element mirrors the state for screen readers and scripts.
 
 ### Back up, restore, and move devices
 
@@ -217,7 +219,35 @@ The full rules, section budgets, and validation checklist are in **[`docs/AI_AGE
 
 ### Advanced: browser-automation agents
 
-If the agent controls a browser (Playwright, Puppeteer, a browser tool), it can load a resume without the file picker:
+If the agent controls a browser (Playwright, Puppeteer, a browser tool), it can load a resume and download the PDF with URLs only:
+
+```text
+/editor?import=<base64url JSON>            # load a resume (or a full backup)
+/editor?data=<JSON>                        # same, but raw URL-encoded JSON
+/editor?import=<...>&template=modern       # also apply a built-in template id
+/editor?import=<...>&export=pdf            # auto-download the PDF after load
+```
+
+- `import` / `data` accept a bare resume object, `{ "resume": ... }`, or a complete backup wrapper, and are validated exactly like **Restore backup**.
+- `export=pdf` downloads once the imported document has rendered. `download`, `1`, `true`, and `yes` work too.
+- `template` accepts any built-in id: `classic`, `modern`, `compact`, `cobalt`, `meridian`, `lime`. Use it with `import`, or on its own to restyle the resume already in the browser.
+- The import parameters are removed from the address bar after they are applied, so a reload does not re-import.
+
+Stable selectors for automation:
+
+| Element | Selector |
+| --- | --- |
+| Download PDF (editor toolbar) | `#download-pdf` · `[data-testid="download-pdf"]` |
+| Download PDF (preview toolbar) | `#download-pdf-preview` |
+| PDF export state | `#download-pdf[data-pdf-state]`, `#pdf-export-status[data-state]` |
+| Template picker | `#template-picker` · `[data-testid="template-picker"]` |
+| Template picker (small screens) | `#template-picker-mobile` |
+| A template option | `[data-testid="template-option-classic"]` (id = template id) |
+| Restore backup button | `#restore-backup` · `[data-testid="restore-backup"]` |
+| Restore backup file input | `#restore-backup-input` |
+| Download backup | `#download-backup` |
+
+The **Restore backup** UI and the URL importer run the same schema validation as the app. Writing `localStorage` by hand still works, but it bypasses validation:
 
 1. Build the `resume` object.
 2. Set `localStorage["rc-resume-v1"]` to:
@@ -228,9 +258,29 @@ If the agent controls a browser (Playwright, Puppeteer, a browser tool), it can 
 
 3. Reload the app.
 
-This is the same `localStorage` format the app persists. The **Restore backup** UI is still the safer, supported path because it runs schema validation and shows errors.
+This is the same `localStorage` format the app persists. For custom templates, `localStorage["rc-templates-v1"]` uses the same wrapper with a `custom` array of template objects.
 
-For custom templates, `localStorage["rc-templates-v1"]` uses the same wrapper with a `custom` array of template objects. Prefer **Templates → Import** for the same reason.
+### Advanced: render a PDF from JSON (no browser at all)
+
+`POST /api/render` accepts a resume JSON body and streams back the PDF file. An agent can skip the UI entirely:
+
+```bash
+curl -X POST https://YOUR-PROJECT.vercel.app/api/render \
+  -H "content-type: application/json" \
+  --data-binary @my-resume.json \
+  -o resume.pdf
+```
+
+The body can be a bare resume object, `{ "resume": ... }`, or a full backup. Optional fields:
+
+| Field | Purpose |
+| --- | --- |
+| `templateId` | Built-in template id (`classic`, `modern`, `compact`, `cobalt`, `meridian`, `lime`). Defaults to `meta.templateId`. |
+| `template` | A custom `{ html, css, hasSidebar?, sectionLabels?, supportsPhoto?, shortSocialLinks? }` object. |
+| `theme` | Partial theme overrides: `font`, `fontSize`, `lineHeight`, `accent`, `margin`, `fitToOnePage`. |
+| `filename` | Download name. Defaults to `meta.title`, or `<full name> — Resume` when no title was set. |
+
+The response is `application/pdf` with `Content-Disposition: attachment`, plus `X-ResumeCraft-Template` and `X-ResumeCraft-Renderer` headers. Errors are JSON with a `code`. `GET /api/render` explains the contract, and `GET /api/health` reports whether a PDF renderer is available (`pdf.available`).
 
 ---
 
@@ -378,7 +428,15 @@ Section ids are `summary`, `experience`, `education`, `skills`, `projects`, `cer
 
 ### Using an agent's file without the UI
 
-If you prefer to inspect the JSON first, save it as `my-resume.json`, validate it with any JSON parser, then restore it. There is no separate "import resume JSON" button; **Settings → Restore backup** is the supported path.
+If you prefer to inspect the JSON first, save it as `my-resume.json`, validate it with any JSON parser, then restore it. **Settings → Restore backup** and the `?import=` link are two ways to load the same file.
+
+For a hands-free handoff, the agent can hand you a link it built itself:
+
+```text
+https://YOUR-PROJECT.vercel.app/editor?import=<base64url JSON>&export=pdf
+```
+
+Keep the JSON compact (a few kilobytes) so the URL stays inside proxy limits; for larger resumes, use `POST /api/render` instead.
 
 ---
 
@@ -518,7 +576,7 @@ Open <http://localhost:5173>. The editor already contains a sample resume you ca
 bun run start      # builds the SPA into dist/, then serves SPA + API on :8787
 ```
 
-For a direct-download PDF, install Chrome or Edge on the same machine. The server finds the browser automatically and renders a fixed-size A4 PDF. Set `RC_BROWSER` to an explicit browser path if detection fails.
+The server finds Chrome or Edge on the same machine for PDF export and renders a fixed-size A4 PDF. Set `RC_BROWSER` to an explicit browser path if detection fails. On Linux without a desktop browser, the bundled `@sparticuz/chromium` binary is used instead.
 
 ### Commands
 
@@ -535,13 +593,14 @@ For a direct-download PDF, install Chrome or Edge on the same machine. The serve
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/health` | Health check |
+| `GET /api/health` | Health check, including `pdf.available` and `pdf.renderer` |
 | `POST /api/ai/test` | Validate provider settings |
 | `POST /api/ai/extract` | Convert resume text into the ResumeCraft JSON shape |
 | `POST /api/ai/template` | Generate a template from a screenshot/PDF or a text brief |
-| `POST /api/pdf` | Render an exact-A4 PDF with local headless Chrome/Edge |
+| `POST /api/pdf` | Print a complete resume HTML document to an exact-A4 PDF |
+| `POST /api/render` | Accept resume JSON and return the PDF file directly |
 
-Provider credentials are passed in the request body from the browser; there are no server environment variables to set.
+Provider credentials are passed in the request body from the browser; there are no server environment variables to set. PDF rendering picks a browser automatically: local Chrome/Edge when installed, otherwise the bundled Chromium on serverless hosts.
 
 ---
 
@@ -560,7 +619,9 @@ Provider credentials are passed in the request body from the browser; there are 
 5. Set no environment variables. The AI key is entered in the app, not in Vercel.
 6. Replace every `YOUR-PROJECT` and `YOUR-USERNAME` occurrence with your deployment URL and repository URL.
 
-**PDF note for Vercel:** the serverless function cannot launch Chrome, so the **PDF** button falls back to the browser print dialog. Choose **A4**, **Margins: None**, and enable background graphics. For one-click exact PDFs, self-host on a machine with Chrome/Edge.
+**PDF on Vercel:** direct downloads work. `vercel.json` allows the function 60 seconds and includes the `@sparticuz/chromium` binary in the bundle. The first PDF request of a cold function takes a few seconds while Chromium unpacks into `/tmp`; later requests are fast. No environment variables and no external PDF service are involved.
+
+If you would rather not ship ~70 MB of Chromium, remove `@sparticuz/chromium` and `puppeteer-core` from `package.json` and the `functions` block from `vercel.json`. PDF export then needs `RC_BROWSER` pointing at a Chrome/Edge binary, and `/api/health` reports `pdf.available: false` until one exists.
 
 ### Any Bun host (Render, Railway, a VPS, your own machine)
 
@@ -595,8 +656,9 @@ Because storage is per browser, use **Settings → Download backup** to move bet
 
 | Symptom | Fix |
 | --- | --- |
-| **PDF** opens a print dialog on Vercel | Expected: serverless hosts have no Chrome. Choose A4, margins None, background graphics on. Self-host for direct downloads. |
-| Printed PDF has white bars on the sides | The print dialog used US Letter. Choose A4, or use the direct PDF export on a machine with Chrome/Edge. |
+| **PDF** shows "PDF export failed" | The server could not start a browser. Check `GET /api/health` → `pdf.available`. Set `RC_BROWSER` to a Chrome/Edge path, or make sure `@sparticuz/chromium` installed and `vercel.json` still includes its `bin` folder. |
+| First PDF on Vercel takes a few seconds | Cold start: Chromium is unpacking into `/tmp`. Later requests reuse it. |
+| Printed PDF has white bars on the sides | Print the downloaded PDF at 100% on A4 instead of printing the web page. |
 | Content spills onto a second page | Auto-fit stops at 60%. Lower font size/line height/margin, hide a section with the switch at the bottom of its card, or trim content. |
 | Restore backup does nothing | The file must be valid JSON and contain a `resume` object or a top-level `basics` object. |
 | "An AI provider is needed for parsing" | Add a key in **Settings → AI provider** and click **Test connection**. |
@@ -628,7 +690,7 @@ src/
   components/   UI primitives, overlays, editor sections, preview iframe
   pages/        home, editor, templates, import, design, settings
   hooks/        debounce, theme, page title
-server/         Hono app, provider adapters, prompts, PDF renderer
+server/         Hono app, provider adapters, prompts, PDF renderer (local + serverless browser)
 scripts/        engine checks, test PDF generator
 api/            Vercel catch-all function
 docs/           AI agent guide
@@ -641,7 +703,7 @@ fixtures/       test PDF
 1. The editor keeps a `Resume` object in Zustand, persisted to `localStorage`.
 2. `buildResumeDocument()` renders the header and each visible section to semantic HTML, fills the template's placeholders, and injects theme CSS variables.
 3. The preview iframe displays that document at true A4 scale. Auto-fit measures the natural height and applies a `zoom` factor.
-4. PDF export posts the same document to `/api/pdf`, where headless Chrome prints it with a fixed A4 page box.
+4. PDF export posts the same document to `/api/pdf`, where headless Chrome prints it with a fixed A4 page box. The server re-runs the auto-fit search in the print browser, so the download matches the preview even when the request did not come from the editor.
 
 Because the preview and the PDF use the same HTML/CSS, what you see is what prints.
 
