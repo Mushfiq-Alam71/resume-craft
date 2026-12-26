@@ -19,6 +19,13 @@ export type PdfExportResult =
 export type PdfExportState = 'idle' | 'working' | 'downloaded' | 'error'
 
 async function readErrorMessage(response: Response): Promise<string> {
+  // A static host answers `POST /api/pdf` with the app shell (often 405 Method
+  // Not Allowed) when a catch-all SPA rewrite shadows the function. Say so
+  // instead of leaving the user with a bare status code.
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase()
+  if (contentType.includes('text/html')) {
+    return `The PDF service is not reachable at /api/pdf: the server returned a web page instead of a PDF. The API route is being intercepted — on Vercel, keep the SPA rewrite as /((?!api/).*) and redeploy. (${response.status})`
+  }
   try {
     const data = (await response.json()) as { error?: unknown }
     if (typeof data?.error === 'string' && data.error.trim()) return data.error

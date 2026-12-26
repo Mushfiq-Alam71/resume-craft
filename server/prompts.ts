@@ -65,6 +65,7 @@ Every entry uses .entry / .entry-head / .entry-headline / .entry-title / .entry-
 - If there is a sidebar, paint its tint with a background gradient on .page (not the column) so it continues across page breaks, e.g. linear-gradient(to right, #f4f4ff 0 62mm, #fff 62mm).
 - Keep entries unbreakable: .entry, .bullets li { break-inside: avoid; }
 - Preserve readability: body text must stay at or above calc(var(--fs) * 0.9), never below 8.5pt effective.
+- Never let adjacent words or separators touch: when using CSS \`content\` separators include spaces (for example \`content: ', '\` or \`content: ' · '\`, or add a margin), and leave a gap between inline labels and the text that follows them.
 - The design must look correct with zero content in any optional section.
 - Do not add a wrapper around .page; the app inserts your html directly into <body>.
 

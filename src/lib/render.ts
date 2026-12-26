@@ -36,6 +36,15 @@ export const ACCENT_PRESETS = ['#4f46e5', '#0f766e', '#b91c1c', '#1d4ed8', '#933
 
 const esc = escapeHtml
 
+type EditKind = 'multiline' | 'dates' | 'month'
+
+/** Marks a rendered text node so the document editor can commit edits back to the resume. */
+function editAttr(path: string, kind?: EditKind) {
+  return ` data-edit="${esc(path)}"${
+    kind === 'multiline' ? ' data-edit-multiline="true"' : kind ? ` data-edit-type="${kind}"` : ''
+  }`
+}
+
 function hasText(value: string | undefined | null) {
   return Boolean(value && value.trim())
 }
@@ -64,17 +73,35 @@ export function sectionHasContent(id: SectionId, resume: Resume): boolean {
   }
 }
 
-function bullets(items: string[]) {
-  const clean = items.filter(hasText)
+function bullets(items: string[], editPrefix?: string) {
+  const clean = items
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => hasText(item))
   if (!clean.length) return ''
-  return `<ul class="bullets">${clean.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>`
+  return `<ul class="bullets">${clean
+    .map(({ item, index }) => `<li${editPrefix ? editAttr(`${editPrefix}.${index}`) : ''}>${esc(item)}</li>`)
+    .join('')}</ul>`
 }
 
-function entryHead(title: string, org: string, dates: string, location: string, extra = '') {
-  const headline = [title && `<span class="entry-title">${esc(title)}</span>`, org && `<span class="entry-org">${esc(org)}</span>`]
+type EntryHeadEdit = {
+  title?: string
+  org?: string
+  dates?: string
+  datesType?: 'dates' | 'month'
+  location?: string
+}
+
+function entryHead(title: string, org: string, dates: string, location: string, extra = '', edit: EntryHeadEdit = {}) {
+  const headline = [
+    title && `<span class="entry-title"${edit.title ? editAttr(edit.title) : ''}>${esc(title)}</span>`,
+    org && `<span class="entry-org"${edit.org ? editAttr(edit.org) : ''}>${esc(org)}</span>`,
+  ]
     .filter(Boolean)
     .join('')
-  const meta = [dates && `<span class="dates">${esc(dates)}</span>`, location && `<span class="entry-location">${esc(location)}</span>`]
+  const meta = [
+    dates && `<span class="dates"${edit.dates ? editAttr(edit.dates, edit.datesType) : ''}>${esc(dates)}</span>`,
+    location && `<span class="entry-location"${edit.location ? editAttr(edit.location) : ''}>${esc(location)}</span>`,
+  ]
     .filter(Boolean)
     .join('')
   return `<div class="entry-head${extra}"><div class="entry-headline">${headline}</div>${
@@ -82,8 +109,8 @@ function entryHead(title: string, org: string, dates: string, location: string, 
   }</div>`
 }
 
-function sectionShell(id: SectionId, title: string, body: string, variant = '') {
-  return `<section class="sec sec-${id}${variant ? ` ${variant}` : ''}" data-section="${id}"><h2 class="sec-title">${esc(
+function sectionShell(id: SectionId, title: string, body: string, variant = '', titleAttr = '') {
+  return `<section class="sec sec-${id}${variant ? ` ${variant}` : ''}" data-section="${id}"><h2 class="sec-title"${titleAttr}>${esc(
     title,
   )}</h2><div class="sec-body">${body}</div></section>`
 }
@@ -94,17 +121,29 @@ export function renderSection(id: SectionId, resume: Resume, labels?: SectionLab
 
   switch (id) {
     case 'summary':
-      return sectionShell(id, title('Summary'), `<div class="summary">${textToHtml(resume.summary)}</div>`)
+      return sectionShell(
+        id,
+        title('Summary'),
+        `<div class="summary"${editAttr('summary', 'multiline')}>${textToHtml(resume.summary)}</div>`,
+      )
 
     case 'experience': {
       const entries = resume.experience
-        .filter((e) => hasText(e.role) || hasText(e.company) || e.bullets.some(hasText))
-        .map((e) => {
+        .map((e, index) => {
+          if (!(hasText(e.role) || hasText(e.company) || e.bullets.some(hasText))) return ''
           const title = e.role || e.company
           const org = e.role ? e.company : ''
-          const head = entryHead(title, org, dateRange(e.start, e.end, e.current), e.location)
-          const body = e.summary ? `<div class="entry-body">${textToHtml(e.summary)}</div>` : ''
-          return `<article class="entry">${head}${body}${bullets(e.bullets)}</article>`
+          const head = entryHead(title, org, dateRange(e.start, e.end, e.current), e.location, '', {
+            title: e.role ? `experience.${index}.role` : `experience.${index}.company`,
+            org: e.role && e.company ? `experience.${index}.company` : undefined,
+            dates: `experience.${index}.dates`,
+            datesType: 'dates',
+            location: e.location ? `experience.${index}.location` : undefined,
+          })
+          const body = e.summary
+            ? `<div class="entry-body"${editAttr(`experience.${index}.summary`, 'multiline')}>${textToHtml(e.summary)}</div>`
+            : ''
+          return `<article class="entry">${head}${body}${bullets(e.bullets, `experience.${index}.bullets`)}</article>`
         })
         .join('')
       return sectionShell(id, title('Experience'), entries)
@@ -112,11 +151,19 @@ export function renderSection(id: SectionId, resume: Resume, labels?: SectionLab
 
     case 'education': {
       const entries = resume.education
-        .filter((e) => hasText(e.school) || hasText(e.degree))
-        .map((e) => {
+        .map((e, index) => {
+          if (!(hasText(e.school) || hasText(e.degree))) return ''
           const degree = [e.degree, e.field ? (e.degree ? `in ${e.field}` : e.field) : ''].filter(Boolean).join(' ')
-          const head = entryHead(degree || e.school, degree ? e.school : '', dateRange(e.start, e.end), e.location)
-          const body = e.details ? `<div class="entry-body">${textToHtml(e.details)}</div>` : ''
+          const head = entryHead(degree || e.school, degree ? e.school : '', dateRange(e.start, e.end), e.location, '', {
+            title: degree ? `education.${index}.degree` : `education.${index}.school`,
+            org: degree && e.school ? `education.${index}.school` : undefined,
+            dates: `education.${index}.dates`,
+            datesType: 'dates',
+            location: e.location ? `education.${index}.location` : undefined,
+          })
+          const body = e.details
+            ? `<div class="entry-body"${editAttr(`education.${index}.details`, 'multiline')}>${textToHtml(e.details)}</div>`
+            : ''
           return `<article class="entry">${head}${body}</article>`
         })
         .join('')
@@ -125,14 +172,15 @@ export function renderSection(id: SectionId, resume: Resume, labels?: SectionLab
 
     case 'skills': {
       const groups = resume.skills
-        .filter((g) => hasText(g.group) || g.items.some(hasText))
-        .map((g) => {
+        .map((g, index) => {
+          if (!(hasText(g.group) || g.items.some(hasText))) return ''
           const chips = g.items
-            .filter(hasText)
-            .map((item) => `<li class="chip">${esc(item)}</li>`)
+            .map((item, itemIndex) => ({ item, itemIndex }))
+            .filter(({ item }) => hasText(item))
+            .map(({ item, itemIndex }) => `<li class="chip"${editAttr(`skills.${index}.items.${itemIndex}`)}>${esc(item)}</li>`)
             .join('')
           return `<div class="skill-group">${
-            hasText(g.group) ? `<span class="skill-group-label">${esc(g.group)}</span>` : ''
+            hasText(g.group) ? `<span class="skill-group-label"${editAttr(`skills.${index}.group`)}>${esc(g.group)}</span>` : ''
           }<ul class="chips">${chips}</ul></div>`
         })
         .join('')
@@ -141,17 +189,25 @@ export function renderSection(id: SectionId, resume: Resume, labels?: SectionLab
 
     case 'projects': {
       const entries = resume.projects
-        .filter((p) => hasText(p.name) || p.bullets.some(hasText))
-        .map((p) => {
+        .map((p, index) => {
+          if (!(hasText(p.name) || p.bullets.some(hasText))) return ''
           const name = esc(p.name)
           const linked = hasText(p.url) ? `<a class="entry-link" href="${esc(p.url)}">${name}</a>` : name
-          const tech = p.tech.filter(hasText)
+          const tech = p.tech
+            .map((item, itemIndex) => ({ item, itemIndex }))
+            .filter(({ item }) => hasText(item))
           const stack = tech.length
-            ? `<ul class="chips chips-inline">${tech.map((t) => `<li class="chip">${esc(t)}</li>`).join('')}</ul>`
+            ? `<ul class="chips chips-inline">${tech
+                .map(({ item, itemIndex }) => `<li class="chip"${editAttr(`projects.${index}.tech.${itemIndex}`)}>${esc(item)}</li>`)
+                .join('')}</ul>`
             : ''
-          return `<article class="entry"><div class="entry-head"><div class="entry-headline"><span class="entry-title">${linked}</span>${stack}</div>${
-            hasText(p.url) ? `<div class="entry-meta"><span class="entry-url">${esc(prettyUrl(p.url))}</span></div>` : ''
-          }</div>${bullets(p.bullets)}</article>`
+          return `<article class="entry"><div class="entry-head"><div class="entry-headline"><span class="entry-title"${editAttr(
+            `projects.${index}.name`,
+          )}>${linked}</span>${stack}</div>${
+            hasText(p.url)
+              ? `<div class="entry-meta"><span class="entry-url"${editAttr(`projects.${index}.url`)}>${esc(prettyUrl(p.url))}</span></div>`
+              : ''
+          }</div>${bullets(p.bullets, `projects.${index}.bullets`)}</article>`
         })
         .join('')
       return sectionShell(id, title('Projects'), entries)
@@ -159,11 +215,17 @@ export function renderSection(id: SectionId, resume: Resume, labels?: SectionLab
 
     case 'certifications': {
       const rows = resume.certifications
-        .filter((c) => hasText(c.name))
-        .map((c) => {
-          const issuer = hasText(c.issuer) ? `<span class="cert-issuer">${esc(c.issuer)}</span>` : ''
-          const date = hasText(c.date) ? `<span class="dates">${esc(dateRange(c.date, ''))}</span>` : ''
-          return `<li class="cert"><span class="cert-main"><span class="cert-name">${esc(c.name)}</span>${issuer}</span>${date}</li>`
+        .map((c, index) => {
+          if (!hasText(c.name)) return ''
+          const issuer = hasText(c.issuer)
+            ? `<span class="cert-issuer"${editAttr(`certifications.${index}.issuer`)}>${esc(c.issuer)}</span>`
+            : ''
+          const date = hasText(c.date)
+            ? `<span class="dates"${editAttr(`certifications.${index}.date`, 'month')}>${esc(dateRange(c.date, ''))}</span>`
+            : ''
+          return `<li class="cert"><span class="cert-main"><span class="cert-name"${editAttr(
+            `certifications.${index}.name`,
+          )}>${esc(c.name)}</span>${issuer}</span>${date}</li>`
         })
         .join('')
       return sectionShell(id, title('Certifications'), `<ul class="cert-list">${rows}</ul>`)
@@ -171,23 +233,26 @@ export function renderSection(id: SectionId, resume: Resume, labels?: SectionLab
 
     case 'languages': {
       const rows = resume.languages
-        .filter((l) => hasText(l.name))
-        .map(
-          (l) =>
-            `<li class="lang"><span class="lang-name">${esc(l.name)}</span>${
-              hasText(l.level) ? `<span class="lang-level">${esc(l.level)}</span>` : ''
-            }</li>`,
-        )
+        .map((l, index) => {
+          if (!hasText(l.name)) return ''
+          return `<li class="lang"><span class="lang-name"${editAttr(`languages.${index}.name`)}>${esc(l.name)}</span>${
+            hasText(l.level)
+              ? `<span class="lang-level"${editAttr(`languages.${index}.level`)}>${esc(l.level)}</span>`
+              : ''
+          }</li>`
+        })
         .join('')
       return sectionShell(id, title('Languages'), `<ul class="lang-list">${rows}</ul>`)
     }
 
     case 'custom': {
       return resume.custom
-        .filter((c) => hasText(c.title) && (hasText(c.text) || c.items.some(hasText)))
-        .map((c) => {
-          const body = `${c.text ? `<div class="entry-body">${textToHtml(c.text)}</div>` : ''}${bullets(c.items)}`
-          return sectionShell(id, c.title, body, 'sec-custom-item')
+        .map((c, index) => {
+          if (!(hasText(c.title) && (hasText(c.text) || c.items.some(hasText)))) return ''
+          const body = `${
+            c.text ? `<div class="entry-body"${editAttr(`custom.${index}.text`, 'multiline')}>${textToHtml(c.text)}</div>` : ''
+          }${bullets(c.items, `custom.${index}.items`)}`
+          return sectionShell(id, c.title, body, 'sec-custom-item', editAttr(`custom.${index}.title`))
         })
         .join('')
     }
@@ -209,17 +274,26 @@ export function renderHeader(
   const shortSocial = options?.shortSocialLinks === true
   const contacts: string[] = []
   if (hasText(basics.email))
-    contacts.push(`<li class="contact"><a href="mailto:${esc(basics.email)}">${esc(basics.email)}</a></li>`)
-  if (hasText(basics.phone)) contacts.push(`<li class="contact">${esc(basics.phone)}</li>`)
-  if (hasText(basics.location)) contacts.push(`<li class="contact">${esc(basics.location)}</li>`)
+    contacts.push(
+      `<li class="contact"><a href="mailto:${esc(basics.email)}"><span${editAttr('basics.email')}>${esc(basics.email)}</span></a></li>`,
+    )
+  if (hasText(basics.phone)) contacts.push(`<li class="contact"><span${editAttr('basics.phone')}>${esc(basics.phone)}</span></li>`)
+  if (hasText(basics.location))
+    contacts.push(`<li class="contact"><span${editAttr('basics.location')}>${esc(basics.location)}</span></li>`)
   if (hasText(basics.website))
-    contacts.push(`<li class="contact"><a href="${esc(linkHref(basics.website))}">${esc(prettyUrl(basics.website))}</a></li>`)
+    contacts.push(
+      `<li class="contact"><a href="${esc(linkHref(basics.website))}"><span${editAttr('basics.website')}>${esc(
+        prettyUrl(basics.website),
+      )}</span></a></li>`,
+    )
   if (hasText(basics.linkedin)) {
     const href = linkHref(basics.linkedin)
     contacts.push(
       shortSocial
         ? `<li class="contact contact-social"><a href="${esc(href)}" title="${esc(href)}">LinkedIn</a></li>`
-        : `<li class="contact"><a href="${esc(href)}">${esc(prettyUrl(basics.linkedin))}</a></li>`,
+        : `<li class="contact"><a href="${esc(href)}"><span${editAttr('basics.linkedin')}>${esc(
+            prettyUrl(basics.linkedin),
+          )}</span></a></li>`,
     )
   }
   if (hasText(basics.github)) {
@@ -227,13 +301,15 @@ export function renderHeader(
     contacts.push(
       shortSocial
         ? `<li class="contact contact-social"><a href="${esc(href)}" title="${esc(href)}">GitHub</a></li>`
-        : `<li class="contact"><a href="${esc(href)}">${esc(prettyUrl(basics.github))}</a></li>`,
+        : `<li class="contact"><a href="${esc(href)}"><span${editAttr('basics.github')}>${esc(
+            prettyUrl(basics.github),
+          )}</span></a></li>`,
     )
   }
 
   const name = esc(basics.fullName || 'Your Name')
-  const headline = hasText(basics.headline) ? `<p class="headline">${esc(basics.headline)}</p>` : ''
-  const main = `<div class="header-main"><h1 class="name">${name}</h1>${headline}</div>`
+  const headline = hasText(basics.headline) ? `<p class="headline"${editAttr('basics.headline')}>${esc(basics.headline)}</p>` : ''
+  const main = `<div class="header-main"><h1 class="name"${editAttr('basics.fullName')}>${name}</h1>${headline}</div>`
   // Only templates that opt in (`supportsPhoto`) render the portrait, and only
   // inline image data URLs are ever emitted — arbitrary URLs/scripts are dropped.
   const photo =

@@ -1,35 +1,57 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Check,
   Download,
   ImageUp,
   MoreHorizontal,
   Pencil,
+  PencilLine,
   Plus,
   Sparkles,
   Trash2,
   Upload,
   Code2,
+  Wand2,
 } from 'lucide-react'
 import { useResume, useResumeStore } from '@/lib/store'
 import { useTemplateStore } from '@/lib/template-store'
 import { builtInTemplates } from '@/templates'
 import type { ResumeTemplate } from '@/templates/types'
-import { buildResumeDocument } from '@/lib/render'
+import { buildResumeDocument, resumeDocumentTitle } from '@/lib/render'
 import { RESUME_FONT_HREFS } from '@/lib/fonts'
 import { sampleResume } from '@/lib/sample'
 import { applyTemplate } from '@/lib/apply-template'
+import { applyDocumentEdit, type DocumentEditKind } from '@/lib/document-edit'
+import { exportPdf, type PdfExportState } from '@/lib/export-pdf'
+import { fixSeparatorSpacing } from '@/lib/template-utils'
 import { toast } from '@/lib/toast-store'
 import { useDebouncedValue } from '@/hooks/use-debounced'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { cn, downloadFile, fileSafeName } from '@/lib/utils'
 import { ResumeFrame } from '@/components/preview/ResumeFrame'
+import { DocumentFrame, type DocumentFrameHandle } from '@/components/preview/DocumentFrame'
 import { Button, Input, Segmented, Textarea } from '@/components/ui/primitives'
 import { ConfirmDialog, MenuItem, Modal, Popover } from '@/components/ui/overlays'
 
 const THUMB_WIDTH = 236
+
+function findEditingTarget(
+  id: string | null,
+  custom: ResumeTemplate[],
+): { template: ResumeTemplate; copy: boolean } | null {
+  if (!id) return null
+  const builtIn = builtInTemplates.find((template) => template.id === id)
+  if (builtIn) return { template: builtIn, copy: true }
+  const own = custom.find((template) => template.id === id)
+  return own ? { template: own, copy: false } : null
+}
+
+function findTemplateById(id: string | null, custom: ResumeTemplate[]): ResumeTemplate | null {
+  if (!id) return null
+  return [...builtInTemplates, ...custom].find((template) => template.id === id) ?? null
+}
 
 function TemplateThumb({
   template,
@@ -95,10 +117,28 @@ export function TemplatesPage() {
   const resume = useResume()
   const update = useResumeStore((state) => state.update)
   const { custom, add, update: updateTemplate, remove } = useTemplateStore()
-  const [editing, setEditing] = useState<{ template: ResumeTemplate; copy: boolean } | null>(null)
+  const [searchParams] = useSearchParams()
+  const editParam = searchParams.get('edit')
+  const documentParam = searchParams.get('document')
+  const [editing, setEditing] = useState<{ template: ResumeTemplate; copy: boolean } | null>(() =>
+    findEditingTarget(editParam, custom),
+  )
+  const [documentEditing, setDocumentEditing] = useState<ResumeTemplate | null>(() =>
+    findTemplateById(documentParam, custom),
+  )
   const [deleting, setDeleting] = useState<ResumeTemplate | null>(null)
   const [previewing, setPreviewing] = useState<ResumeTemplate | null>(null)
   const importRef = useRef<HTMLInputElement>(null)
+
+  // `/templates?edit=<id>` and `?document=<id>` open the matching editor, then
+  // clear the parameter so a reload doesn't reopen it.
+  useEffect(() => {
+    if (!editParam && !documentParam) return
+    const own = useTemplateStore.getState().custom
+    if (editParam) setEditing(findEditingTarget(editParam, own))
+    if (documentParam) setDocumentEditing(findTemplateById(documentParam, own))
+    navigate('/templates', { replace: true })
+  }, [editParam, documentParam, navigate])
 
   const use = (template: ResumeTemplate) => {
     update((draft) => applyTemplate(draft, template))
@@ -116,6 +156,8 @@ export function TemplatesPage() {
         html: parsed.html,
         css: parsed.css,
         hasSidebar: parsed.hasSidebar,
+        supportsPhoto: parsed.supportsPhoto,
+        shortSocialLinks: parsed.shortSocialLinks,
         defaults: parsed.defaults,
         sectionLabels: parsed.sectionLabels,
         sidebarDefaults: parsed.sidebarDefaults,
@@ -179,6 +221,7 @@ export function TemplatesPage() {
               onUse={() => use(template)}
               onPreview={() => setPreviewing(template)}
               onEdit={() => setEditing({ template, copy: true })}
+              onEditDocument={() => setDocumentEditing(template)}
               editLabel="Edit a copy"
             />
           ))}
@@ -221,6 +264,7 @@ export function TemplatesPage() {
                 onUse={() => use(template)}
                 onPreview={() => setPreviewing(template)}
                 onEdit={() => setEditing({ template, copy: false })}
+                onEditDocument={() => setDocumentEditing(template)}
                 onDelete={() => setDeleting(template)}
                 onExport={() =>
                   downloadFile(`${fileSafeName(template.name, 'template')}.json`, JSON.stringify(template, null, 2))
@@ -236,6 +280,16 @@ export function TemplatesPage() {
           template={previewing}
           resume={resume}
           onClose={() => setPreviewing(null)}
+          onEdit={() => {
+            const target = previewing
+            setPreviewing(null)
+            setEditing({ template: target, copy: target.builtIn })
+          }}
+          onEditDocument={() => {
+            const target = previewing
+            setPreviewing(null)
+            setDocumentEditing(target)
+          }}
           onUse={() => {
             use(previewing)
             setPreviewing(null)
@@ -243,9 +297,23 @@ export function TemplatesPage() {
         />
       ) : null}
 
+      {documentEditing ? (
+        <DocumentEditorModal
+          template={documentEditing}
+          resume={resume}
+          onClose={() => setDocumentEditing(null)}
+          onUse={() => {
+            const target = documentEditing
+            setDocumentEditing(null)
+            use(target)
+          }}
+        />
+      ) : null}
+
       {editing ? (
         <TemplateEditorModal
           template={editing.copy ? { ...editing.template, name: `${editing.template.name} (custom)` } : editing.template}
+          copy={editing.copy}
           resume={resume}
           onClose={() => setEditing(null)}
           onSave={(patch) => {
@@ -257,6 +325,8 @@ export function TemplatesPage() {
                 html: patch.html,
                 css: patch.css,
                 hasSidebar: editing.template.hasSidebar,
+                supportsPhoto: editing.template.supportsPhoto,
+                shortSocialLinks: editing.template.shortSocialLinks,
                 defaults: editing.template.defaults,
                 sectionLabels: editing.template.sectionLabels,
                 sidebarDefaults: editing.template.sidebarDefaults,
@@ -306,9 +376,10 @@ function TemplateCard({
   onUse,
   onPreview,
   onEdit,
+  onEditDocument,
   onDelete,
   onExport,
-  editLabel = 'Edit code',
+  editLabel = 'Edit template',
 }: {
   template: ResumeTemplate
   resume: ReturnType<typeof useResume>
@@ -317,6 +388,7 @@ function TemplateCard({
   onUse: () => void
   onPreview: () => void
   onEdit?: () => void
+  onEditDocument?: () => void
   onDelete?: () => void
   onExport?: () => void
   editLabel?: string
@@ -359,7 +431,7 @@ function TemplateCard({
           </p>
           <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted">{template.blurb}</p>
         </div>
-        {onEdit || onDelete ? (
+        {onEdit || onEditDocument || onDelete ? (
           <Popover
             align="end"
             trigger={({ toggle }) => (
@@ -374,7 +446,18 @@ function TemplateCard({
             )}
           >
             {({ close }) => (
-              <div className="w-40">
+              <div className="w-48">
+                {onEditDocument ? (
+                  <MenuItem
+                    icon={<PencilLine className="size-3.5" />}
+                    onClick={() => {
+                      onEditDocument()
+                      close()
+                    }}
+                  >
+                    Edit as document
+                  </MenuItem>
+                ) : null}
                 {onEdit ? (
                   <MenuItem
                     icon={<Code2 className="size-3.5" />}
@@ -418,9 +501,29 @@ function TemplateCard({
         <Button size="sm" variant={active ? 'secondary' : 'primary'} className="flex-1" onClick={onUse}>
           {active ? 'Selected' : 'Use template'}
         </Button>
+        {onEditDocument ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onEditDocument}
+            aria-label={`Edit ${template.name} as a document`}
+            title="Edit as a document"
+            data-testid={`template-document-${template.id}`}
+            className="px-2.5"
+          >
+            <PencilLine className="size-3.5" />
+          </Button>
+        ) : null}
         {onEdit ? (
-          <Button size="sm" variant="ghost" onClick={onEdit} aria-label="Edit template">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onEdit}
+            aria-label={`${editLabel}: ${template.name}`}
+            data-testid={`template-edit-${template.id}`}
+          >
             <Pencil className="size-3.5" />
+            {editLabel}
           </Button>
         ) : null}
       </div>
@@ -432,11 +535,15 @@ function TemplatePreviewModal({
   template,
   resume,
   onClose,
+  onEdit,
+  onEditDocument,
   onUse,
 }: {
   template: ResumeTemplate
   resume: ReturnType<typeof useResume>
   onClose: () => void
+  onEdit: () => void
+  onEditDocument: () => void
   onUse: () => void
 }) {
   return (
@@ -450,6 +557,14 @@ function TemplatePreviewModal({
         <>
           <Button variant="ghost" onClick={onClose}>
             Close
+          </Button>
+          <Button variant="secondary" onClick={onEdit} data-testid="template-preview-edit">
+            <Pencil className="size-4" />
+            {template.builtIn ? 'Edit a copy' : 'Edit template'}
+          </Button>
+          <Button variant="secondary" onClick={onEditDocument} data-testid="template-preview-document">
+            <PencilLine className="size-4" />
+            Edit as document
           </Button>
           <Button onClick={onUse}>
             <Check className="size-4" />
@@ -467,11 +582,13 @@ function TemplatePreviewModal({
 
 function TemplateEditorModal({
   template,
+  copy,
   resume,
   onClose,
   onSave,
 }: {
   template: ResumeTemplate
+  copy: boolean
   resume: ReturnType<typeof useResume>
   onClose: () => void
   onSave: (patch: { name: string; html: string; css: string }) => void
@@ -482,6 +599,7 @@ function TemplateEditorModal({
   const [tab, setTab] = useState<'html' | 'css'>('css')
   const debouncedHtml = useDebouncedValue(html, 350)
   const debouncedCss = useDebouncedValue(css, 350)
+  const spacingFix = useMemo(() => fixSeparatorSpacing(css), [css])
 
   const document = useMemo(
     () =>
@@ -514,8 +632,12 @@ function TemplateEditorModal({
     <Modal
       open
       onClose={onClose}
-      title="Edit template"
-      description="HTML with {{header}}, {{summary}}, {{sidebar}}, {{main}}, {{footer}} placeholders, plus its CSS."
+      title={copy ? 'Edit a copy' : 'Edit template'}
+      description={
+        copy
+          ? 'Saving creates your own editable copy in Your templates, so the built-in stays untouched. HTML uses {{header}}, {{summary}}, {{sidebar}}, {{main}} and {{footer}} placeholders.'
+          : 'Change the name, HTML or CSS and watch the preview update. HTML uses {{header}}, {{summary}}, {{sidebar}}, {{main}} and {{footer}} placeholders.'
+      }
       width="xl"
       footer={
         <>
@@ -523,7 +645,7 @@ function TemplateEditorModal({
             Cancel
           </Button>
           <Button onClick={() => onSave({ name: name.trim() || template.name, html, css })} disabled={missingPlaceholders}>
-            Save changes
+            {copy ? 'Save copy' : 'Save changes'}
           </Button>
         </>
       }
@@ -531,15 +653,37 @@ function TemplateEditorModal({
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0">
           <Input value={name} onChange={(event) => setName(event.target.value)} className="mb-3 h-9 text-[13px]" />
-          <Segmented
-            value={tab}
-            onChange={setTab}
-            size="sm"
-            options={[
-              { value: 'html', label: 'HTML' },
-              { value: 'css', label: 'CSS' },
-            ]}
-          />
+          <div className="flex items-center justify-between gap-2">
+            <Segmented
+              value={tab}
+              onChange={setTab}
+              size="sm"
+              options={[
+                { value: 'html', label: 'HTML' },
+                { value: 'css', label: 'CSS' },
+              ]}
+            />
+            {tab === 'css' ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  if (!spacingFix.changes) return
+                  setCss(spacingFix.css)
+                  toast.success(
+                    `Fixed ${spacingFix.changes} separator${spacingFix.changes === 1 ? '' : 's'}`,
+                    'Added a space after commas/semicolons in CSS content.',
+                  )
+                }}
+                disabled={spacingFix.changes === 0}
+                title="Add a space after comma and semicolon separators in CSS content values"
+                data-testid="template-fix-spacing"
+              >
+                <Wand2 className="size-3" />
+                Fix comma spacing
+              </Button>
+            ) : null}
+          </div>
           <div className="mt-2">
             {tab === 'html' ? (
               <Textarea
@@ -557,6 +701,13 @@ function TemplateEditorModal({
               />
             )}
           </div>
+          {tab === 'css' ? (
+            <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+              Tip: separators are written in CSS with <code className="font-mono">{`content: ', '`}</code> (note the
+              space). Use <span className="font-[600] text-ink-soft">Fix comma spacing</span> to repair commas that
+              are missing one.
+            </p>
+          ) : null}
           {missingPlaceholders ? (
             <p className="mt-2 text-[11.5px] text-danger">
               The HTML must include a <code className="font-mono">{'{{main}}'}</code> or{' '}
@@ -569,6 +720,117 @@ function TemplateEditorModal({
             <ResumeFrame document={document} scale={0.44} guides={false} />
           </div>
         </div>
+      </div>
+    </Modal>
+  )
+}
+
+function DocumentEditorModal({
+  template,
+  resume,
+  onClose,
+  onUse,
+}: {
+  template: ResumeTemplate
+  resume: ReturnType<typeof useResume>
+  onClose: () => void
+  onUse: () => void
+}) {
+  const update = useResumeStore((state) => state.update)
+  const frameRef = useRef<DocumentFrameHandle>(null)
+  const [pdfState, setPdfState] = useState<PdfExportState>('idle')
+
+  // Freeze the rendered document for the lifetime of the modal. Inline edits
+  // update the DOM directly, so reloading the iframe on every keystroke would
+  // steal the caret and lose focus.
+  const [initialDocument] = useState(() => {
+    const previewResume = {
+      ...resume,
+      meta: {
+        ...resume.meta,
+        templateId: template.id,
+        theme: { ...resume.meta.theme, ...template.defaults, fitToOnePage: true },
+        sidebarSections: template.hasSidebar
+          ? (template.sidebarDefaults ??
+            (resume.meta.sidebarSections.length
+              ? resume.meta.sidebarSections
+              : ['skills', 'certifications', 'languages']))
+          : [],
+      },
+    }
+    return buildResumeDocument({
+      resume: previewResume,
+      templateHtml: template.html,
+      templateCss: template.css,
+      fontHrefs: RESUME_FONT_HREFS,
+      sectionLabels: template.sectionLabels,
+      supportsPhoto: template.supportsPhoto,
+      shortSocialLinks: template.shortSocialLinks,
+    })
+  })
+
+  const commit = (path: string, value: string, kind: DocumentEditKind) => {
+    update((draft) => applyDocumentEdit(draft, path, value, kind))
+  }
+
+  const close = () => {
+    frameRef.current?.commitAll()
+    onClose()
+  }
+
+  const applyAndUse = () => {
+    frameRef.current?.commitAll()
+    onUse()
+  }
+
+  const download = async () => {
+    const frame = frameRef.current
+    if (!frame || pdfState === 'working') return
+    frame.commitAll()
+    setPdfState('working')
+    const result = await exportPdf(
+      frame.getDocumentHtml(),
+      resumeDocumentTitle(useResumeStore.getState().resume),
+    )
+    if (result.ok) {
+      setPdfState('downloaded')
+      toast.success('PDF downloaded', 'Your edited document was exported as an A4 PDF.')
+    } else {
+      setPdfState('error')
+      toast.error('PDF export failed', result.error)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={close}
+      title={`${template.name} — edit as document`}
+      description="Click any text on the page to edit it like a document. Changes are saved to your resume as you go, then download the result as a PDF."
+      width="xl"
+      footer={
+        <>
+          <Button variant="ghost" onClick={close}>
+            Close
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => void download()}
+            loading={pdfState === 'working'}
+            data-testid="document-editor-download-pdf"
+          >
+            <Download className="size-4" />
+            Download PDF
+          </Button>
+          <Button onClick={applyAndUse} data-testid="document-editor-use-template">
+            <Check className="size-4" />
+            Use this template
+          </Button>
+        </>
+      }
+    >
+      <div className="rounded-2xl bg-bg p-3 sm:p-5">
+        <DocumentFrame ref={frameRef} document={initialDocument} onFieldCommit={commit} />
       </div>
     </Modal>
   )

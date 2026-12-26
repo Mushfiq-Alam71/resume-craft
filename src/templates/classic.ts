@@ -26,7 +26,7 @@ export const classicTemplate: ResumeTemplate = {
 .sec-title { font-size: calc(var(--fs) * 0.86); letter-spacing: 0.16em; color: #111827; border-bottom: 1px solid #d1d5db; padding-bottom: calc(var(--fs) * 0.22); margin-bottom: calc(var(--fs) * 0.5); }
 .entry-title { font-weight: 700; }
 .entry-org { font-style: italic; color: #374151; }
-.entry-org::before { content: ','; }
+.entry-org::before { content: ', '; }
 .entry-head { gap: calc(var(--fs) * 1.6); }
 .entry-meta { font-size: calc(var(--fs) * 0.9); color: #4b5563; font-variant-numeric: tabular-nums; }
 .entry-location { color: #6b7280; }
@@ -34,7 +34,7 @@ export const classicTemplate: ResumeTemplate = {
 .bullets li { padding-left: calc(var(--fs) * 1.1); }
 .sec-summary .summary { color: #1f2937; }
 .skill-group { display: block; }
-.skill-group-label { display: inline; }
+.skill-group-label { display: inline; margin-right: calc(var(--fs) * 0.4); }
 .chips { display: inline; }
 .chip { display: inline; }
 .chip::after { content: ', '; }

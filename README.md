@@ -501,9 +501,15 @@ Rules for a healthy template:
 - Design for zero content in any optional section.
 - Use only the bundled fonts: Inter, Poppins, Montserrat, Arimo, Source Serif 4, JetBrains Mono.
 
+### Edit like a document
+
+On **Templates**, click **Edit as document** (the pencil-on-page button on any template card, the action in its menu, or the button in the preview modal) to edit the rendered resume directly. Click any text on the page and type: names, contact details, summary, roles, dates, bullets, skills, projects, certifications, languages and custom sections all update in place. Changes are saved back to the structured resume, and **Download PDF** exports the edited document as an A4 PDF. The editor's template picker also links straight to this mode.
+
+For layout/spacing changes, use **Edit template** / **Edit a copy** (HTML + CSS) — its **Fix comma spacing** button repairs CSS separators such as `content: ','` that would otherwise glue words together.
+
 ### Add a template
 
-- **From the app:** **Templates → Import** a JSON file, **Edit a copy** of a built-in template, or **From a design or PDF** to generate one with AI.
+- **From the app:** **Templates → Import** a JSON file, **Edit a copy** of a built-in template, **Edit template** on one of your own templates, **Edit as document** to edit text directly, or **From a design or PDF** to generate one with AI. The editor's template picker also links directly to editing the current template, and the template editor includes **Fix comma spacing** for CSS separators written without a trailing space.
 - **As a built-in:** add a file in `src/templates/`, export a `ResumeTemplate`, and register it in `src/templates/index.ts`.
 - **In a backup:** include template objects in the `templates` array.
 
@@ -614,7 +620,7 @@ Provider credentials are passed in the request body from the browser; there are 
    - install: `bun install`
    - build: `bun run build`
    - output: `dist`
-   - SPA rewrites to `index.html`
+   - SPA rewrites to `index.html`, excluding `/api/*` so the serverless functions still receive their requests
 4. Deploy. `api/[...route].ts` serves the Hono app as a catch-all Node function.
 5. Set no environment variables. The AI key is entered in the app, not in Vercel.
 6. Replace every `YOUR-PROJECT` and `YOUR-USERNAME` occurrence with your deployment URL and repository URL.
@@ -657,6 +663,7 @@ Because storage is per browser, use **Settings → Download backup** to move bet
 | Symptom | Fix |
 | --- | --- |
 | **PDF** shows "PDF export failed" | The server could not start a browser. Check `GET /api/health` → `pdf.available`. Set `RC_BROWSER` to a Chrome/Edge path, or make sure `@sparticuz/chromium` installed and `vercel.json` still includes its `bin` folder. |
+| "The PDF renderer returned 405" | The request never reached the API: the SPA rewrite is shadowing `/api/*`. Keep the `vercel.json` rewrite source as `/((?!api/).*)` and redeploy, then confirm `GET /api/health` returns JSON rather than the app's HTML. |
 | First PDF on Vercel takes a few seconds | Cold start: Chromium is unpacking into `/tmp`. Later requests reuse it. |
 | Printed PDF has white bars on the sides | Print the downloaded PDF at 100% on A4 instead of printing the web page. |
 | Content spills onto a second page | Auto-fit stops at 60%. Lower font size/line height/margin, hide a section with the switch at the bottom of its card, or trim content. |

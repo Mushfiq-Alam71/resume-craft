@@ -174,6 +174,8 @@ export function EditorPage() {
             html: item.html,
             css: item.css,
             hasSidebar: item.hasSidebar,
+            supportsPhoto: item.supportsPhoto,
+            shortSocialLinks: item.shortSocialLinks,
             defaults: item.defaults,
             sectionLabels: item.sectionLabels,
             sidebarDefaults: item.sidebarDefaults,

@@ -13,6 +13,8 @@ export type NewTemplateInput = {
   html: string
   css: string
   hasSidebar?: boolean
+  supportsPhoto?: boolean
+  shortSocialLinks?: boolean
   defaults?: Partial<Theme>
   sectionLabels?: Partial<Record<SectionId, string>>
   sidebarDefaults?: SectionId[]
@@ -29,13 +31,26 @@ export const useTemplateStore = create<TemplateStore>()(
   persist(
     (set) => ({
       custom: [],
-      add: ({ name, blurb, html, css, hasSidebar, defaults, sectionLabels, sidebarDefaults }) => {
+      add: ({
+        name,
+        blurb,
+        html,
+        css,
+        hasSidebar,
+        supportsPhoto,
+        shortSocialLinks,
+        defaults,
+        sectionLabels,
+        sidebarDefaults,
+      }) => {
         const template: CustomTemplate = {
           id: `custom_${uid('tpl')}`,
           name: name || 'Custom template',
           blurb: blurb || 'Generated from a design',
           builtIn: false,
           hasSidebar: hasSidebar ?? /\{\{\s*sidebar\s*\}\}/.test(html),
+          supportsPhoto,
+          shortSocialLinks,
           html,
           css,
           defaults,

@@ -1,4 +1,4 @@
-import { ChevronDown, LayoutTemplate, Palette, RotateCcw, Sparkles } from 'lucide-react'
+import { ChevronDown, LayoutTemplate, Palette, Pencil, PencilLine, RotateCcw, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useResume, useResumeStore } from '@/lib/store'
 import { useTemplateStore } from '@/lib/template-store'
@@ -69,6 +69,24 @@ export function TemplateButton({ id, testId = 'template-picker' }: { id?: string
             ))}
           </div>
           <div className="my-1.5 h-px bg-line" />
+          <Link
+            to={`/templates?document=${encodeURIComponent(current.id)}`}
+            onClick={close}
+            data-testid="edit-current-document"
+            className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-[12.5px] font-[550] text-ink-soft hover:bg-bg hover:text-ink"
+          >
+            <PencilLine className="size-3.5" />
+            Edit as document
+          </Link>
+          <Link
+            to={`/templates?edit=${encodeURIComponent(current.id)}`}
+            onClick={close}
+            data-testid="edit-current-template"
+            className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-[12.5px] font-[550] text-ink-soft hover:bg-bg hover:text-ink"
+          >
+            <Pencil className="size-3.5" />
+            {current.builtIn ? 'Edit a copy of this template' : 'Edit this template'}
+          </Link>
           <Link
             to="/templates"
             onClick={close}

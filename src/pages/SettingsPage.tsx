@@ -86,6 +86,11 @@ export function SettingsPage() {
           html: template.html,
           css: template.css,
           hasSidebar: template.hasSidebar,
+          supportsPhoto: template.supportsPhoto,
+          shortSocialLinks: template.shortSocialLinks,
+          defaults: template.defaults,
+          sectionLabels: template.sectionLabels,
+          sidebarDefaults: template.sidebarDefaults,
         })
       }
       toast.success('Backup restored', `${parsed.templates.length} template(s) imported.`)

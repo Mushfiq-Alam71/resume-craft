@@ -10,6 +10,8 @@ import { compactTemplate } from '../src/templates/compact'
 import { builtInTemplates } from '../src/templates'
 import { applyTemplate } from '../src/lib/apply-template'
 import { parseImportValue, readEditorParams } from '../src/lib/url-params'
+import { fixSeparatorSpacing } from '../src/lib/template-utils'
+import { applyDocumentEdit } from '../src/lib/document-edit'
 import { readRenderRequest } from '../server/render-document'
 
 let failures = 0
@@ -148,7 +150,10 @@ check(
   'cobalt: long social urls are not printed as text',
   !cobaltSocialHtml.includes(`>${longLinkedIn}<`) && !cobaltSocialHtml.includes('>github.com/alexmorgan<'),
 )
-check('other templates still print raw social urls', socialBuild(limeTemplate).includes('>linkedin.com/in/alexmorgan-with-a-really-long-profile-handle-1234567890</a>'))
+check(
+  'other templates still print raw social urls',
+  socialBuild(limeTemplate).includes('linkedin.com/in/alexmorgan-with-a-really-long-profile-handle-1234567890'),
+)
 
 console.log('empty sections')
 const empty = buildSectionBuckets(parseResume({}), true)
@@ -185,6 +190,93 @@ check(
   pinned.meta.sidebarSections.join(',') === 'skills,education,certifications,languages',
 )
 check('template section labels rename headings', renderSection('summary', sampleResume, { summary: 'Profile' }).includes('Profile'))
+
+console.log('template spacing')
+check('classic: company separator keeps its space', classicTemplate.css.includes(".entry-org::before { content: ', '; }"))
+check(
+  'classic: skills label is separated from its items',
+  classicTemplate.css.includes('.skill-group-label { display: inline; margin-right:'),
+)
+const fixedSpacing = fixSeparatorSpacing(".a::before { content: ','; } .b::after { content: ';' } .c { content: ', '; }")
+check('template spacing: comma gets a trailing space', fixedSpacing.css.includes("content: ', ';") && fixedSpacing.changes === 2)
+check('template spacing: already-spaced rules are left alone', fixedSpacing.css.endsWith(".c { content: ', '; }"))
+
+console.log('document editing')
+const editableResume = parseResume({
+  basics: { fullName: 'Taylor Agent', headline: 'Engineer', email: 'taylor@example.com' },
+  summary: 'Line one.\n\nLine two.',
+  experience: [
+    {
+      role: 'Engineer',
+      company: 'Test Co',
+      location: 'Remote',
+      start: '2022-03',
+      current: true,
+      bullets: ['Shipped X', ''],
+    },
+  ],
+  education: [{ school: 'State U', degree: 'B.S.', field: 'CS', start: '2018-09', end: '2022-05' }],
+  skills: [{ group: 'Languages', items: ['TypeScript', 'Go'] }],
+  projects: [{ name: 'Tool', url: 'github.com/x/tool', tech: ['TS'], bullets: ['Built'] }],
+  certifications: [{ name: 'Cert', issuer: 'Org', date: '2021-05' }],
+  languages: [{ name: 'English', level: 'Native' }],
+  custom: [{ title: 'Awards', items: ['Winner'] }],
+})
+const editableHtml = buildResumeDocument({
+  resume: editableResume,
+  templateHtml: classicTemplate.html,
+  templateCss: classicTemplate.css,
+  fontHrefs: [],
+})
+check('document editing: header text is annotated', editableHtml.includes('data-edit="basics.fullName"'))
+check(
+  'document editing: experience fields and bullet indices are annotated',
+  editableHtml.includes('data-edit="experience.0.role"') &&
+    editableHtml.includes('data-edit="experience.0.company"') &&
+    editableHtml.includes('data-edit="experience.0.bullets.0"'),
+)
+check('document editing: summary is multiline', editableHtml.includes('data-edit="summary" data-edit-multiline="true"'))
+check(
+  'document editing: skills, projects, certs, languages and custom fields are annotated',
+  editableHtml.includes('data-edit="skills.0.items.1"') &&
+    editableHtml.includes('data-edit="projects.0.name"') &&
+    editableHtml.includes('data-edit="certifications.0.date" data-edit-type="month"') &&
+    editableHtml.includes('data-edit="languages.0.level"') &&
+    editableHtml.includes('data-edit="custom.0.title"'),
+)
+const editedDraft = structuredClone(editableResume)
+applyDocumentEdit(editedDraft, 'basics.fullName', '  Taylor   Agent  ')
+applyDocumentEdit(editedDraft, 'summary', 'First para.\n\n\nSecond para.', 'multiline')
+applyDocumentEdit(editedDraft, 'experience.0.role', 'Staff Engineer')
+applyDocumentEdit(editedDraft, 'experience.0.dates', 'Jan 2021 – Present', 'dates')
+applyDocumentEdit(editedDraft, 'experience.0.bullets.0', 'Shipped Y')
+applyDocumentEdit(editedDraft, 'education.0.degree', 'M.S. in CS')
+applyDocumentEdit(editedDraft, 'education.0.dates', 'Sep 2018 – May 2022', 'dates')
+applyDocumentEdit(editedDraft, 'skills.0.items.1', 'Rust')
+applyDocumentEdit(editedDraft, 'certifications.0.date', 'Jun 2022', 'month')
+applyDocumentEdit(editedDraft, 'custom.0.items.0', 'Grand Prize')
+check('document editing: text is committed and whitespace trimmed', editedDraft.basics.fullName === 'Taylor Agent')
+check(
+  'document editing: multiline summary keeps paragraphs',
+  editedDraft.summary === 'First para.\n\nSecond para.',
+)
+check(
+  'document editing: dates are parsed back into start/end/current',
+  editedDraft.experience[0].start === '2021-01' &&
+    editedDraft.experience[0].end === '' &&
+    editedDraft.experience[0].current === true &&
+    editedDraft.education[0].start === '2018-09' &&
+    editedDraft.education[0].end === '2022-05',
+)
+check('document editing: degree line replaces degree + field', editedDraft.education[0].degree === 'M.S. in CS' && editedDraft.education[0].field === '')
+check('document editing: skills, bullets and cert date update', editedDraft.skills[0].items[1] === 'Rust' && editedDraft.experience[0].bullets[0] === 'Shipped Y' && editedDraft.certifications[0].date === '2022-06')
+check('document editing: custom item updates', editedDraft.custom[0].items[0] === 'Grand Prize')
+check('document editing: unknown paths are ignored', (() => {
+  const copy = structuredClone(editedDraft)
+  applyDocumentEdit(copy, 'experience.99.role', 'Nope')
+  applyDocumentEdit(copy, 'skills.0.items.9', 'Nope')
+  return copy.experience.length === 1 && copy.skills[0].items.length === 2
+})())
 
 console.log('auto-fit')
 const fitHtml = buildResumeDocument({
@@ -313,6 +405,22 @@ check('api: template without placeholders is rejected', throws(() =>
 check('api: out-of-range theme is rejected', throws(() =>
   readRenderRequest({ resume: handoffResume, theme: { fontSize: 40 } }),
 ))
+
+console.log('deployment routing')
+// The SPA fallback must not match /api/* — a catch-all rewrite makes Vercel
+// answer `POST /api/pdf` with the static index.html, which it rejects as 405.
+const vercelConfig = JSON.parse(await Bun.file(new URL('../vercel.json', import.meta.url)).text()) as {
+  rewrites?: Array<{ source?: string; destination?: string }>
+}
+const spaRewrite = vercelConfig.rewrites?.find((rewrite) => rewrite.destination === '/index.html')
+check('vercel: SPA fallback is configured', Boolean(spaRewrite?.source))
+const spaSource = String(spaRewrite?.source ?? '')
+const spaMatches = (pathname: string) => new RegExp(`^${spaSource}$`).test(pathname)
+check('vercel: SPA fallback serves app routes', spaMatches('/editor') && spaMatches('/'))
+check(
+  'vercel: SPA fallback leaves /api alone',
+  !spaMatches('/api/pdf') && !spaMatches('/api/health') && !spaMatches('/api/ai/extract'),
+)
 
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`)
